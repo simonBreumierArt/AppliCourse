@@ -23,7 +23,8 @@ const buyN=(n,u)=>isSpoon(u)?Math.ceil(n*2-1e-6)/2:Math.ceil(n-1e-6);
 // prix : €/kg × grammes ; null si une donnée manque
 const eur=n=>n.toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
 const grams=g=>g.unite==='g'?1:g.poids??(g.unite==='ml'?1:null);
-const cost=(n,g)=>n==null||g.prix==null||grams(g)==null?null:n*grams(g)/1000*g.prix;
+const bulk=u=>u==='g'||u==='ml';
+const cost=(n,g)=>n==null?null:!bulk(g.unite)&&g.prixU!=null?n*g.prixU:g.prix==null||grams(g)==null?null:n*grams(g)/1000*g.prix;
 function qty(n,u,buy){
  if(n==null)return'';
  const spoon=isSpoon(u);
@@ -76,7 +77,7 @@ function shopping(){
 function drawCourses(){
  put($('menu'),!ready?'':R.size?recs().map(r=>{const s=S.get(r.id);return`<div class="row"><button class="pick" id="pk-${esc(r.id)}" data-a="pick" data-id="${esc(r.id)}" aria-pressed="${!!s}"><span class="box"></span><span class="nm">${esc(r.nom)}</span></button>${s?stepper('sn',r.id,s.n):''}</div>`}).join(''):`<div class="empty"><p>Enregistrez une première recette : vous pourrez ensuite la cocher ici pour remplir la liste.</p><button class="go" id="first" data-a="newR">Écrire une recette</button></div>`);
  const g=shopping(),all=g.flatMap(x=>x[1]),left=all.filter(e=>!e.ok).length,known=all.filter(e=>e.eur!=null),miss=all.filter(e=>e.eur==null);
- put($('paper'),`<div class="top"><h2>Liste de courses</h2>${all.length?`<div style="display:flex;gap:8px"><button id="copy" data-a="copy">Copier</button><button id="clear" data-a="clear">Vider</button></div>`:''}</div>`+(all.length?`<p>${left?`${left} article${left>1?'s':''} à prendre`:'Tout est dans le panier'}</p>`+(known.length?`<div class="total"><span>Panier estimé</span><strong>${eur(known.reduce((a,e)=>a+e.eur,0))}</strong></div>`:'')+(miss.length?`<p class="miss">${known.length?'Non compté':'Pour estimer le panier, indiquez le prix au kilo dans Ingrédients. Sans estimation'} : ${esc(miss.map(e=>e.g.nom).join(', '))}.</p>`:'')+g.map(([r,l])=>`<h3>${esc(r)}</h3><ul>${l.map(e=>`<li><button id="ck-${esc(e.g.id)}" data-a="check" data-id="${esc(e.g.id)}" data-q="${e.q||0}" aria-pressed="${e.ok}"><span class="box"></span><span class="nm">${esc(e.g.nom)}</span><span class="q">${esc(qty(e.q,e.g.unite,true))}</span><span class="eur">${e.eur==null?'':eur(e.eur)}</span></button></li>`).join('')}</ul>`).join(''):`<p>${S.size?'Les recettes cochées n’ont pas d’ingrédients.':'Cochez des recettes : les ingrédients s’additionnent ici, rayon par rayon.'}</p>`));
+ put($('paper'),`<div class="top"><h2>Liste de courses</h2>${all.length?`<div style="display:flex;gap:8px"><button id="copy" data-a="copy">Copier</button><button id="clear" data-a="clear">Vider</button></div>`:''}</div>`+(all.length?`<p>${left?`${left} article${left>1?'s':''} à prendre`:'Tout est dans le panier'}</p>`+(known.length?`<div class="total"><span>Panier estimé</span><strong>${eur(known.reduce((a,e)=>a+e.eur,0))}</strong></div>`:'')+(miss.length?`<p class="miss">${known.length?'Non compté':'Pour estimer le panier, indiquez les prix dans Ingrédients. Sans estimation'} : ${esc(miss.map(e=>e.g.nom).join(', '))}.</p>`:'')+g.map(([r,l])=>`<h3>${esc(r)}</h3><ul>${l.map(e=>`<li><button id="ck-${esc(e.g.id)}" data-a="check" data-id="${esc(e.g.id)}" data-q="${e.q||0}" aria-pressed="${e.ok}"><span class="box"></span><span class="nm">${esc(e.g.nom)}</span><span class="q">${esc(qty(e.q,e.g.unite,true))}</span><span class="eur">${e.eur==null?'':eur(e.eur)}</span></button></li>`).join('')}</ul>`).join(''):`<p>${S.size?'Les recettes cochées n’ont pas d’ingrédients.':'Cochez des recettes : les ingrédients s’additionnent ici, rayon par rayon.'}</p>`));
 }
 function drawR(){
  const l=find(recs(),$('qr').value);
@@ -113,7 +114,7 @@ function drawSug(){
 }
 function drawI(){
  const l=find(ings(),$('qi').value);
- put($('ilist'),(ready&&I.size<10&&!$('qi').value?`<div class="empty"><p>${I.size?'Vous pouvez aussi partir d’une liste d’ingrédients courants.':'Créez vos ingrédients un par un, ou partez d’une liste d’ingrédients courants que vous pourrez modifier.'}</p><button class="go" id="base" data-a="base">Ajouter les ingrédients courants</button></div>`:'')+'<div class="cols">'+RAY.map(r=>[r,l.filter(x=>(RAY.includes(x.rayon)?x.rayon:'Autre')===r)]).filter(x=>x[1].length).map(([r,a])=>`<div><h3>${esc(r)}</h3>${a.map(x=>`<button class="item" id="i-${esc(x.id)}" data-a="editI" data-id="${esc(x.id)}"><span class="nm">${esc(x.nom)}</span><span class="soft">${x.prix==null?'':fr(x.prix)+' €/kg, '}${esc(x.unite)}</span></button>`).join('')}</div>`).join('')+'</div>'+(l.length||!I.size?'':'<p class="soft">Aucun ingrédient à ce nom.</p>'));
+ put($('ilist'),(ready&&I.size<10&&!$('qi').value?`<div class="empty"><p>${I.size?'Vous pouvez aussi partir d’une liste d’ingrédients courants.':'Créez vos ingrédients un par un, ou partez d’une liste d’ingrédients courants que vous pourrez modifier.'}</p><button class="go" id="base" data-a="base">Ajouter les ingrédients courants</button></div>`:'')+'<div class="cols">'+RAY.map(r=>[r,l.filter(x=>(RAY.includes(x.rayon)?x.rayon:'Autre')===r)]).filter(x=>x[1].length).map(([r,a])=>`<div><h3>${esc(r)}</h3>${a.map(x=>`<button class="item" id="i-${esc(x.id)}" data-a="editI" data-id="${esc(x.id)}"><span class="nm">${esc(x.nom)}</span><span class="soft">${!bulk(x.unite)&&x.prixU!=null?eur(x.prixU)+' / ':x.prix==null?'':fr(x.prix)+' €/kg, '}${esc(x.unite)}</span></button>`).join('')}</div>`).join('')+'</div>'+(l.length||!I.size?'':'<p class="soft">Aucun ingrédient à ce nom.</p>'));
 }
 const standalone=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
 function drawS(){
@@ -140,14 +141,15 @@ function go(v){view=v;draw();try{history.replaceState(null,'','#'+v)}catch{}}
 
 // ingrédient
 function openI(d){
- dlg=d;d.prix=typeof d.prix==='string'?d.prix:inp(d.prix);d.poids=typeof d.poids==='string'?d.poids:inp(d.poids);$('iprix').value=d.prix;$('ipoids').value=d.poids;$('dt').textContent=d.id?'Modifier l’ingrédient':'Nouvel ingrédient';$('iname').value=d.nom;$('iray').value=d.rayon;$('iunit').value=d.unite;
+ dlg=d;d.prix=typeof d.prix==='string'?d.prix:inp(d.prix);d.poids=typeof d.poids==='string'?d.poids:inp(d.poids);d.prixU=typeof d.prixU==='string'?d.prixU:inp(d.prixU);$('iprix').value=d.prix;$('iprixu').value=d.prixU;$('ipoids').value=d.poids;$('dt').textContent=d.id?'Modifier l’ingrédient':'Nouvel ingrédient';$('iname').value=d.nom;$('iray').value=d.rayon;$('iunit').value=d.unite;
  $('idel').hidden=!d.id;const u=d.id?uses(d.id):[];$('iuse').textContent=u.length?`Utilisé dans : ${u.map(r=>r.nom).join(', ')}. Si vous changez l’unité, corrigez aussi les quantités de ces recettes.`:'';
  warn();price();if(!$('ding').open)$('ding').showModal();
 }
 function price(){
- const u=dlg.unite,p=num(dlg.prix),w=num(dlg.poids),g={unite:u,prix:p,poids:w};
+ const u=dlg.unite,p=num(dlg.prix),w=num(dlg.poids),pu=bulk(u)?null:num(dlg.prixU),g={unite:u,prix:p,poids:w,prixU:pu};
+ $('lprixu').hidden=bulk(u);$('tprixu').textContent=`Prix en € pour 1 ${u} (facultatif)`;$('tprix').textContent=bulk(u)?'Prix en € par kg (facultatif)':'Ou prix en € par kg';
  $('lpoids').hidden=u==='g';$('tpoids').textContent=u==='ml'?'Poids de 1 ml en grammes (1 si vide)':`Poids moyen en grammes, pour 1 ${u}`;
- $('iest').textContent=Number.isNaN(p)||u!=='g'&&Number.isNaN(w)?'Écrivez un nombre, par exemple 2,50.':p==null?'':u==='g'||u==='ml'?`100 ${u} coûtent environ ${eur(cost(100,g))}.`:w==null?'Sans ce poids, l’ingrédient ne sera pas compté dans le panier.':`1 ${u} coûte environ ${eur(cost(1,g))}.`;
+ $('iest').textContent=Number.isNaN(p)||Number.isNaN(pu)||u!=='g'&&Number.isNaN(w)?'Écrivez un nombre, par exemple 2,50.':pu!=null?(p==null?'':'Le prix à l’unité est utilisé, pas le prix au kilo.'):p==null?'':u==='g'||u==='ml'?`100 ${u} coûtent environ ${eur(cost(100,g))}.`:w==null?'Sans ce poids, l’ingrédient ne sera pas compté dans le panier.':`1 ${u} coûte environ ${eur(cost(1,g))}.`;
 }
 function warn(){
  const t=twins(dlg.nom,dlg.id),l=t.same?[t.same]:dlg.nom===I.get(dlg.id)?.nom?[]:t.near.slice(0,4);
@@ -201,15 +203,15 @@ addEventListener('input',e=>{const t=e.target,v=t.value;
  if(t.id==='qr')drawR();else if(t.id==='qi')drawI();else if(t.id==='rq')drawSug();
  else if(t.id==='rname')draft.nom=v;else if(t.id==='rpour')draft.pour=v;else if(t.id==='rtext')draft.texte=v;
  else if(t.dataset.i&&draft){draft.ing[+t.dataset.i].s=v;$('edl')._h=null}
- else if(dlg&&t.id==='iname'){dlg.nom=v;warn()}else if(dlg&&t.id==='iray')dlg.rayon=v;else if(dlg&&t.id==='iunit'){dlg.unite=v;dlg.poids=$('ipoids').value='';price()}else if(dlg&&t.id==='iprix'){dlg.prix=v;price()}else if(dlg&&t.id==='ipoids'){dlg.poids=v;price()}});
-$('fing').addEventListener('submit',async e=>{e.preventDefault();if($('isave').disabled)return;const{id,fromR,rayon,unite}=dlg,prix=num(dlg.prix),poids=unite==='g'?null:num(dlg.poids);if(Number.isNaN(prix)||Number.isNaN(poids))return $(Number.isNaN(prix)?'iprix':'ipoids').focus();const nom=dlg.nom.trim(),k=id||mint('ingredients');$('isave').disabled=true;
- if(await write('ingredients/'+k,{nom,rayon,unite,prix,poids})){$('ding').close();I.set(k,{id:k,nom,rayon,unite,prix,poids});if(fromR&&draft)addLine(k);draw()}else $('isave').disabled=false});
+ else if(dlg&&t.id==='iname'){dlg.nom=v;warn()}else if(dlg&&t.id==='iray')dlg.rayon=v;else if(dlg&&t.id==='iunit'){dlg.unite=v;dlg.poids=$('ipoids').value='';dlg.prixU=$('iprixu').value='';price()}else if(dlg&&t.id==='iprix'){dlg.prix=v;price()}else if(dlg&&t.id==='iprixu'){dlg.prixU=v;price()}else if(dlg&&t.id==='ipoids'){dlg.poids=v;price()}});
+$('fing').addEventListener('submit',async e=>{e.preventDefault();if($('isave').disabled)return;const{id,fromR,rayon,unite}=dlg,prix=num(dlg.prix),poids=unite==='g'?null:num(dlg.poids),prixU=bulk(unite)?null:num(dlg.prixU);for(const[k,v]of[['iprixu',prixU],['iprix',prix],['ipoids',poids]])if(Number.isNaN(v))return $(k).focus();const nom=dlg.nom.trim(),k=id||mint('ingredients');$('isave').disabled=true;
+ if(await write('ingredients/'+k,{nom,rayon,unite,prix,poids,prixU})){$('ding').close();I.set(k,{id:k,nom,rayon,unite,prix,poids,prixU});if(fromR&&draft)addLine(k);draw()}else $('isave').disabled=false});
 $('ding').addEventListener('close',()=>dlg=null);
 addEventListener('hashchange',()=>{const v=location.hash.slice(1);if($('n-'+v))go(v)});
 $('iray').innerHTML=RAY.map(x=>`<option>${x}</option>`).join('');$('iunit').innerHTML=UNITS.map(x=>`<option>${x}</option>`).join('');
 
 function clean(c,id,d){
- if(c==='ingredients')return{id,nom:String(d.nom||''),rayon:String(d.rayon||''),unite:String(d.unite||''),prix:+d.prix||null,poids:+d.poids||null};
+ if(c==='ingredients')return{id,nom:String(d.nom||''),rayon:String(d.rayon||''),unite:String(d.unite||''),prix:+d.prix||null,poids:+d.poids||null,prixU:+d.prixU||null};
  if(c==='recettes')return{id,nom:String(d.nom||''),pour:+d.pour||1,texte:String(d.texte||''),ing:(Array.isArray(d.ing)?d.ing:[]).map(x=>({id:String(x.id),q:x.q==null?null:+x.q||null}))};
  return c==='courses'?{n:Math.max(1,+d.n||1)}:{q:+d.q||0};
 }

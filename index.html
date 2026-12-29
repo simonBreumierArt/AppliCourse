@@ -29,7 +29,8 @@
 <label>Nom<input id="iname" autocomplete="off" maxlength="80"></label><div id="warn" role="status"></div>
 <label>Rayon<select id="iray"></select></label>
 <label>Unité, la même dans toutes les recettes<select id="iunit"></select></label><p class="soft" id="iuse"></p>
-<label>Prix en € par kg (facultatif)<input id="iprix" inputmode="decimal" autocomplete="off" placeholder="Exemple : 2,50"></label>
+<label id="lprixu"><span id="tprixu"></span><input id="iprixu" inputmode="decimal" autocomplete="off" placeholder="Exemple : 0,40"></label>
+<label><span id="tprix"></span><input id="iprix" inputmode="decimal" autocomplete="off" placeholder="Exemple : 2,50"></label>
 <label id="lpoids"><span id="tpoids"></span><input id="ipoids" inputmode="decimal" autocomplete="off"></label><p class="soft" id="iest" role="status"></p>
 <div class="acts"><button type="button" class="txt" id="idel" data-a="delI" style="margin-right:auto">Supprimer</button><button type="button" data-a="closeI">Annuler</button><button class="go" id="isave">Enregistrer</button></div></form></dialog>
 <dialog id="dask"><h2 id="askt"></h2><p id="askp" style="margin:12px 0 20px"></p><div class="acts" style="justify-content:flex-end"><button data-a="askNo">Annuler</button><button class="go" data-a="askYes" id="askok"></button></div></dialog>
