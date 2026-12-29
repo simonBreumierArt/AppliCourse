@@ -101,11 +101,28 @@ function shopping(){
  const l=[...t.values()].map(e=>{const c=C.get(e.g.id);return{...e,eur:cost(e.q==null?null:buyN(e.q,e.g.unite),e.g),ok:!!c&&Math.abs((c.q||0)-(e.q||0))<1e-6}});
  return RAY.map(r=>[r,l.filter(e=>(RAY.includes(e.g.rayon)?e.g.rayon:'Autre')===r).sort((a,b)=>byName(a.g,b.g))]).filter(x=>x[1].length);
 }
+// prix par personne ; inconnu si moins des trois quarts des ingrédients dosés ont un prix
+const PART_CONNUE=.75;
+function prixRecette(r){
+ const l=r.ing.filter(x=>x.q!=null).map(x=>{const g=I.get(x.id);return g?cost(x.q,g):null}),ok=l.filter(c=>c!=null);
+ return ok.length&&ok.length/l.length>=PART_CONNUE?{eur:Math.round(ok.reduce((a,c)=>a+c,0)*100)/100,partiel:ok.length<l.length}:null;
+}
+// couleur selon le rang parmi toutes les recettes dont le prix est connu : un tiers par couleur, même prix = même couleur
+function pastilles(){
+ const px=new Map(recs().map(r=>[r.id,prixRecette(r)])),t=[...px.values()].filter(Boolean).map(p=>p.eur),res=new Map;
+ for(const[id,p]of px){
+  if(!p){res.set(id,['gris','Prix inconnu']);continue}
+  const sous=t.filter(x=>x<p.eur).length,egal=t.filter(x=>x===p.eur).length,rang=t.length>1?(sous+(egal-1)/2)/(t.length-1):.5;
+  res.set(id,[rang<1/3?'vert':rang>2/3?'rouge':'orange',`${p.partiel?'Plus de ':''}${eur(p.eur)} par pers.`]);
+ }
+ return res;
+}
 function drawCourses(){
+ const past=pastilles();$('legende').hidden=!R.size;
  const filtre=store.get('saison','')==='1';$('fsais').setAttribute('aria-pressed',filtre);$('fsaist').textContent='De saison en '+MOIS[ceMois()-1];$('fsais').hidden=!R.size;
  // une recette déjà cochée reste visible, sinon on ne pourrait plus la retirer de la liste
  const vues=recs().filter(r=>!filtre||S.has(r.id)||!saison(r).hors.length);
- put($('menu'),!ready?'':R.size&&!vues.length?'<p class="soft">Aucune recette de saison ce mois-ci.</p>':R.size?DUREES.map(([t,aide,ok])=>[t,aide,vues.filter(r=>ok(r.duree))]).filter(x=>x[2].length).map(([t,aide,l])=>`<div class="dur"><h3>${t} <span class="soft">${aide}</span></h3>${l.map(r=>{const s=S.get(r.id);return`<div class="row"><button class="pick" id="pk-${esc(r.id)}" data-a="pick" data-id="${esc(r.id)}" aria-pressed="${!!s}"><span class="box"></span><span class="nm">${esc(r.nom)}${r.duree==null?'':` <span class="soft tps">${mins(r.duree)}</span>`}${(t=>t?`<span class="sais">${esc(t)}</span>`:'')(texteSaison(saison(r)))}</span></button>${s?stepper('sn',r.id,s.n):''}</div>`}).join('')}</div>`).join(''):`<div class="empty"><p>Enregistrez une première recette : vous pourrez ensuite la cocher ici pour remplir la liste.</p><button class="go" id="first" data-a="newR">Écrire une recette</button></div>`);
+ put($('menu'),!ready?'':R.size&&!vues.length?'<p class="soft">Aucune recette de saison ce mois-ci.</p>':R.size?DUREES.map(([t,aide,ok])=>[t,aide,vues.filter(r=>ok(r.duree))]).filter(x=>x[2].length).map(([t,aide,l])=>`<div class="dur"><h3>${t} <span class="soft">${aide}</span></h3>${l.map(r=>{const s=S.get(r.id);return`<div class="row"><button class="pick" id="pk-${esc(r.id)}" data-a="pick" data-id="${esc(r.id)}" aria-pressed="${!!s}"><span class="box"></span><span class="dot ${past.get(r.id)[0]}"></span><span class="nm">${esc(r.nom)}${r.duree==null?'':` <span class="soft tps">${mins(r.duree)}</span>`}<span class="sais">${past.get(r.id)[1]}</span>${(t=>t?`<span class="sais">${esc(t)}</span>`:'')(texteSaison(saison(r)))}</span></button>${s?stepper('sn',r.id,s.n):''}</div>`}).join('')}</div>`).join(''):`<div class="empty"><p>Enregistrez une première recette : vous pourrez ensuite la cocher ici pour remplir la liste.</p><button class="go" id="first" data-a="newR">Écrire une recette</button></div>`);
  const g=shopping(),all=g.flatMap(x=>x[1]),left=all.filter(e=>!e.ok).length,known=all.filter(e=>e.eur!=null),miss=all.filter(e=>e.eur==null);
  put($('paper'),`<div class="top"><h2>Liste de courses</h2>${all.length?`<div style="display:flex;gap:8px"><button id="copy" data-a="copy">Copier</button><button id="clear" data-a="clear">Vider</button></div>`:''}</div>`+(all.length?`<p>${left?`${left} article${left>1?'s':''} à prendre`:'Tout est dans le panier'}</p>`+(known.length?`<div class="total"><span>Panier estimé</span><strong>${eur(known.reduce((a,e)=>a+e.eur,0))}</strong></div>`:'')+(miss.length?`<p class="miss">${known.length?'Non compté':'Pour estimer le panier, indiquez les prix dans Ingrédients. Sans estimation'} : ${esc(miss.map(e=>e.g.nom).join(', '))}.</p>`:'')+g.map(([r,l])=>`<h3>${esc(r)}</h3><ul>${l.map(e=>`<li><button id="ck-${esc(e.g.id)}" data-a="check" data-id="${esc(e.g.id)}" data-q="${e.q||0}" aria-pressed="${e.ok}"><span class="box"></span><span class="nm">${esc(e.g.nom)}</span><span class="q">${esc(qty(e.q,e.g.unite,true))}</span><span class="eur">${e.eur==null?'':eur(e.eur)}</span></button></li>`).join('')}</ul>`).join(''):`<p>${S.size?'Les recettes cochées n’ont pas d’ingrédients.':'Cochez des recettes : les ingrédients s’additionnent ici, rayon par rayon.'}</p>`));
 }
