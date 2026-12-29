@@ -16,7 +16,7 @@
 <button id="n-courses" data-a="go" data-v="courses">Courses</button><button id="n-recettes" data-a="go" data-v="recettes">Recettes</button><button id="n-ingredients" data-a="go" data-v="ingredients">Ingrédients</button><button id="n-sauvegarde" data-a="go" data-v="sauvegarde">Sauvegarde</button></nav></header>
 <p id="note" role="status" hidden></p>
 <main>
-<section id="courses"><div class="pane side"><div class="top"><h2>Au menu</h2></div><div id="menu"></div></div><div class="pane" id="paper"></div></section>
+<section id="courses"><div class="pane side"><div class="top"><h2>Au menu</h2><button id="fsais" data-a="filtre" aria-pressed="false" hidden><span class="box"></span><span id="fsaist"></span></button></div><div id="menu"></div></div><div class="pane" id="paper"></div></section>
 <section id="recettes" hidden><div class="pane side"><div class="top"><h2>Recettes</h2><button class="go" id="newr" data-a="newR">Nouvelle</button></div><input id="qr" type="search" placeholder="Chercher une recette" aria-label="Chercher une recette"><div id="rlist" style="margin-top:12px"></div></div><div class="pane" id="detail"></div></section>
 <section id="ingredients" hidden><div class="pane"><div class="wrap"><div class="top"><h2>Ingrédients</h2><button class="go" id="newi" data-a="newI">Nouvel ingrédient</button></div><input id="qi" type="search" placeholder="Chercher un ingrédient" aria-label="Chercher un ingrédient"><div id="ilist" style="margin-top:22px"></div></div></div></section>
 <section id="sauvegarde" hidden><div class="pane"><div class="wrap"><h2>Sauvegarde</h2>
@@ -29,6 +29,7 @@
 <label>Nom<input id="iname" autocomplete="off" maxlength="80"></label><div id="warn" role="status"></div>
 <label>Rayon<select id="iray"></select></label>
 <label>Unité, la même dans toutes les recettes<select id="iunit"></select></label><p class="soft" id="iuse"></p>
+<div id="lmois" role="group" aria-labelledby="hmois"><p id="hmois">Mois de saison</p><div id="imois"></div><p class="soft" id="tmois"></p></div>
 <label id="lprixu"><span id="tprixu"></span><input id="iprixu" inputmode="decimal" autocomplete="off" placeholder="Exemple : 0,40"></label>
 <label><span id="tprix"></span><input id="iprix" inputmode="decimal" autocomplete="off" placeholder="Exemple : 2,50"></label>
 <label id="lpoids"><span id="tpoids"></span><input id="ipoids" inputmode="decimal" autocomplete="off"></label><p class="soft" id="iest" role="status"></p>
