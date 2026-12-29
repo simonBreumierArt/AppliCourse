@@ -50,6 +50,7 @@ main>section{height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax
 .row{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:6px 0;flex-wrap:wrap}
 .row>.pick{flex:1 1 170px;display:flex;align-items:center;gap:12px;text-align:left;background:none;padding:8px 0;font-size:18px}
 .pick[aria-pressed=true]>.box{background:var(--red);border-color:var(--red);color:#fff}
+.dur{margin-bottom:26px}.dur h3{font-size:20px}.dur h3 .soft{font-size:15px;font-weight:400;margin-left:4px}.tps{font-size:15px;white-space:nowrap;margin-left:4px}
 .step{display:flex;align-items:center;gap:4px}
 .step button{width:44px;padding:0;font-size:22px}
 .step output{min-width:78px;text-align:center}

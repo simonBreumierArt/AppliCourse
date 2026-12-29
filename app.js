@@ -14,6 +14,10 @@ let view='courses',cur=null,draft=null,dlg=null,asked=null,pers={};
 const store={get(k,d){try{return localStorage.getItem('appli-courses:'+k)??d}catch{return d}},set(k,v){try{localStorage.setItem('appli-courses:'+k,v)}catch{}}};
 const defN=()=>Math.max(1,+store.get('personnes',2)||2);
 
+// durées, en minutes : Rapide jusqu'à RAPIDE, Normale jusqu'à NORMALE, Longue au-delà
+const RAPIDE=20,NORMALE=45;
+const DUREES=[['Rapide',`${RAPIDE} min ou moins`,m=>m!=null&&m<=RAPIDE],['Normale',`jusqu’à ${NORMALE} min`,m=>m>RAPIDE&&m<=NORMALE],['Longue',`plus de ${NORMALE} min`,m=>m>NORMALE],['Inconnue','durée à indiquer dans la recette',m=>m==null]];
+const mins=m=>m==null?'':m<60?`${m} min`:`${Math.floor(m/60)} h${m%60?' '+String(m%60).padStart(2,'0'):''}`;
 // quantités
 const num=s=>{s=String(s??'').trim().replace(',','.');if(!s)return null;const f=s.match(/^(\d+)\s*\/\s*(\d+)$/),n=f?f[1]/f[2]:+s;return Number.isFinite(n)&&n>0?n:NaN};
 const fr=(n,d=2)=>n.toLocaleString('fr-FR',{maximumFractionDigits:d});
@@ -75,7 +79,7 @@ function shopping(){
  return RAY.map(r=>[r,l.filter(e=>(RAY.includes(e.g.rayon)?e.g.rayon:'Autre')===r).sort((a,b)=>byName(a.g,b.g))]).filter(x=>x[1].length);
 }
 function drawCourses(){
- put($('menu'),!ready?'':R.size?recs().map(r=>{const s=S.get(r.id);return`<div class="row"><button class="pick" id="pk-${esc(r.id)}" data-a="pick" data-id="${esc(r.id)}" aria-pressed="${!!s}"><span class="box"></span><span class="nm">${esc(r.nom)}</span></button>${s?stepper('sn',r.id,s.n):''}</div>`}).join(''):`<div class="empty"><p>Enregistrez une première recette : vous pourrez ensuite la cocher ici pour remplir la liste.</p><button class="go" id="first" data-a="newR">Écrire une recette</button></div>`);
+ put($('menu'),!ready?'':R.size?DUREES.map(([t,aide,ok])=>[t,aide,recs().filter(r=>ok(r.duree))]).filter(x=>x[2].length).map(([t,aide,l])=>`<div class="dur"><h3>${t} <span class="soft">${aide}</span></h3>${l.map(r=>{const s=S.get(r.id);return`<div class="row"><button class="pick" id="pk-${esc(r.id)}" data-a="pick" data-id="${esc(r.id)}" aria-pressed="${!!s}"><span class="box"></span><span class="nm">${esc(r.nom)}${r.duree==null?'':` <span class="soft tps">${mins(r.duree)}</span>`}</span></button>${s?stepper('sn',r.id,s.n):''}</div>`}).join('')}</div>`).join(''):`<div class="empty"><p>Enregistrez une première recette : vous pourrez ensuite la cocher ici pour remplir la liste.</p><button class="go" id="first" data-a="newR">Écrire une recette</button></div>`);
  const g=shopping(),all=g.flatMap(x=>x[1]),left=all.filter(e=>!e.ok).length,known=all.filter(e=>e.eur!=null),miss=all.filter(e=>e.eur==null);
  put($('paper'),`<div class="top"><h2>Liste de courses</h2>${all.length?`<div style="display:flex;gap:8px"><button id="copy" data-a="copy">Copier</button><button id="clear" data-a="clear">Vider</button></div>`:''}</div>`+(all.length?`<p>${left?`${left} article${left>1?'s':''} à prendre`:'Tout est dans le panier'}</p>`+(known.length?`<div class="total"><span>Panier estimé</span><strong>${eur(known.reduce((a,e)=>a+e.eur,0))}</strong></div>`:'')+(miss.length?`<p class="miss">${known.length?'Non compté':'Pour estimer le panier, indiquez les prix dans Ingrédients. Sans estimation'} : ${esc(miss.map(e=>e.g.nom).join(', '))}.</p>`:'')+g.map(([r,l])=>`<h3>${esc(r)}</h3><ul>${l.map(e=>`<li><button id="ck-${esc(e.g.id)}" data-a="check" data-id="${esc(e.g.id)}" data-q="${e.q||0}" aria-pressed="${e.ok}"><span class="box"></span><span class="nm">${esc(e.g.nom)}</span><span class="q">${esc(qty(e.q,e.g.unite,true))}</span><span class="eur">${e.eur==null?'':eur(e.eur)}</span></button></li>`).join('')}</ul>`).join(''):`<p>${S.size?'Les recettes cochées n’ont pas d’ingrédients.':'Cochez des recettes : les ingrédients s’additionnent ici, rayon par rayon.'}</p>`));
 }
@@ -88,6 +92,7 @@ function drawR(){
  if(!r){put($('detail'),`<div class="empty"><h2>${R.size?'Choisissez une recette':'Votre première recette'}</h2><p style="margin-top:12px">${R.size?'Son détail s’affichera ici.':'Un nom, des ingrédients choisis dans votre liste, la préparation : c’est prêt.'}</p>${R.size?'':'<button class="go" id="first2" data-a="newR">Écrire une recette</button>'}<button class="back" data-a="backR">Retour</button></div>`);return}
  const n=pers[r.id]||S.get(r.id)?.n||defN(),s=S.has(r.id);
  put($('detail'),`<button class="txt back" data-a="backR">Toutes les recettes</button><div class="top"><h2>${esc(r.nom)}</h2><button id="edr" data-a="editR">Modifier</button></div>
+ <p class="soft" style="margin-bottom:14px">${r.duree==null?'Durée de préparation non indiquée':'Préparation : '+mins(r.duree)}</p>
  <div class="top">${stepper('dn',r.id,n)}<button class="go" id="addl" data-a="toList">${s?'Mettre à jour la liste':'Ajouter aux courses'}</button></div>
  <ul class="lines">${r.ing.map(x=>{const g=I.get(x.id);return`<li><span class="nm">${esc(g?g.nom:'Ingrédient supprimé')}</span><span class="q">${g?esc(qty(x.q==null?null:x.q*n,g.unite))||'<span class="soft" style="font-weight:400">à votre goût</span>':''}</span></li>`}).join('')||'<li class="soft">Pas encore d’ingrédients.</li>'}</ul>
  <div class="block"><h3>Préparation</h3><p class="prep">${r.texte?esc(r.texte):'<span class="soft">Rien d’écrit pour l’instant.</span>'}</p></div>`);
@@ -96,6 +101,7 @@ function drawEdit(){
  $('recettes').classList.add('open');
  put($('detail'),`<div class="top"><h2>${draft.id?'Modifier la recette':'Nouvelle recette'}</h2></div>
  <label>Nom<input id="rname" maxlength="120" value="${esc(draft.nom)}" autocomplete="off"></label>
+ <label style="margin-top:16px">Durée de préparation, en minutes (facultatif)<input id="rduree" inputmode="numeric" value="${esc(draft.duree)}" placeholder="Exemple : 30" autocomplete="off" style="max-width:180px;display:block"></label>
  <div class="block"><h3>Ingrédients</h3><div class="pour"><label for="rpour">Quantités écrites pour</label><input id="rpour" inputmode="numeric" value="${esc(draft.pour)}"><span id="pourt">personne(s)</span></div>
  <p class="soft">Laissez 1 pour saisir par personne. Sinon, l’appli divise pour vous.</p><ul class="edl" id="edl"></ul>
  <label style="margin-top:16px">Ajouter un ingrédient<input id="rq" type="search" placeholder="Tapez : tomate, farine…" autocomplete="off"></label><div class="sug" id="sug"></div></div>
@@ -169,15 +175,16 @@ const A={
  copy:async()=>{const t=shopping().map(([r,l])=>r+'\n'+l.filter(e=>!e.ok).map(e=>'- '+e.g.nom+(e.q!=null?' : '+qty(e.q,e.g.unite,true):'')).join('\n')).filter(x=>x.includes('\n- ')).join('\n\n');try{await navigator.clipboard.writeText(t);toast('Liste copiée, à coller dans Notes ou un message.')}catch{toast('La copie a été refusée par le navigateur.')}},
  openR:d=>leave(()=>{draft=null;cur=d.id;drawR();$('detail').scrollTop=0}),
  backR:()=>{cur=null;drawR()},
- newR:()=>leave(()=>{if(!ready)return toast('Chargement en cours…');cur=null;view='recettes';draft={id:null,nom:'',pour:'1',texte:'',ing:[]};draft.was=JSON.stringify(draft);$('detail')._h=null;$('detail').innerHTML='';draw();$('detail').scrollTop=0;$('rname').focus()}),
- editR:()=>{const r=R.get(cur),p=r.pour||1;draft={id:r.id,nom:r.nom,pour:String(p),texte:r.texte||'',ing:r.ing.map(x=>({id:x.id,s:x.q==null?'':inp(x.q*p)}))};draft.was=JSON.stringify(draft);drawEdit();$('detail').scrollTop=0},
+ newR:()=>leave(()=>{if(!ready)return toast('Chargement en cours…');cur=null;view='recettes';draft={id:null,nom:'',duree:'',pour:'1',texte:'',ing:[]};draft.was=JSON.stringify(draft);$('detail')._h=null;$('detail').innerHTML='';draw();$('detail').scrollTop=0;$('rname').focus()}),
+ editR:()=>{const r=R.get(cur),p=r.pour||1;draft={id:r.id,nom:r.nom,duree:inp(r.duree),pour:String(p),texte:r.texte||'',ing:r.ing.map(x=>({id:x.id,s:x.q==null?'':inp(x.q*p)}))};draft.was=JSON.stringify(draft);drawEdit();$('detail').scrollTop=0},
  cancelR:()=>leave(()=>{draft=null;drawR()}),
  saveR:async()=>{
-  const nom=draft.nom.trim(),p=num(draft.pour);if(!nom){toast('Donnez un nom à la recette.');return $('rname').focus()}
+  const nom=draft.nom.trim(),p=num(draft.pour),duree=num(draft.duree);if(!nom){toast('Donnez un nom à la recette.');return $('rname').focus()}
+  if(Number.isNaN(duree)||duree%1){toast('Écrivez la durée en minutes, par exemple 30.');return $('rduree').focus()}
   if(!(p>=1)||p%1){toast('Le nombre de personnes doit être un entier.');return $('rpour').focus()}
   const ing=[];for(const x of draft.ing){const q=num(x.s);if(Number.isNaN(q)){toast('Quantité à corriger : '+(I.get(x.id)?.nom||''));return $('q-'+x.id).focus()}ing.push({id:x.id,q:q==null?null:q/p})}
   const id=draft.id||mint('recettes');$('saver').disabled=true;
-  if(await write('recettes/'+id,{nom,pour:p,texte:draft.texte.trim(),ing})){draft=null;cur=id;draw();$('detail').scrollTop=0;toast('Recette enregistrée.')}else if($('saver'))$('saver').disabled=false},
+  if(await write('recettes/'+id,{nom,duree,pour:p,texte:draft.texte.trim(),ing})){draft=null;cur=id;draw();$('detail').scrollTop=0;toast('Recette enregistrée.')}else if($('saver'))$('saver').disabled=false},
  delR:()=>{const id=draft.id;ask('Supprimer cette recette ?','Elle disparaîtra définitivement, y compris de la liste de courses.','Supprimer',async()=>{if(await write('recettes/'+id,null)){if(S.has(id))write('courses/'+id,null);draft=null;cur=null;draw()}})},
  rmL:d=>{draft.ing.splice(+d.i,1);drawLines();drawSug()},
  addL:d=>addLine(d.id),
@@ -201,7 +208,7 @@ function leave(fn){if(draft){const{was,...d}=draft;if(JSON.stringify(d)!==was)re
 addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset,b)});
 addEventListener('input',e=>{const t=e.target,v=t.value;
  if(t.id==='qr')drawR();else if(t.id==='qi')drawI();else if(t.id==='rq')drawSug();
- else if(t.id==='rname')draft.nom=v;else if(t.id==='rpour')draft.pour=v;else if(t.id==='rtext')draft.texte=v;
+ else if(t.id==='rname')draft.nom=v;else if(t.id==='rduree')draft.duree=v;else if(t.id==='rpour')draft.pour=v;else if(t.id==='rtext')draft.texte=v;
  else if(t.dataset.i&&draft){draft.ing[+t.dataset.i].s=v;$('edl')._h=null}
  else if(dlg&&t.id==='iname'){dlg.nom=v;warn()}else if(dlg&&t.id==='iray')dlg.rayon=v;else if(dlg&&t.id==='iunit'){dlg.unite=v;dlg.poids=$('ipoids').value='';dlg.prixU=$('iprixu').value='';price()}else if(dlg&&t.id==='iprix'){dlg.prix=v;price()}else if(dlg&&t.id==='iprixu'){dlg.prixU=v;price()}else if(dlg&&t.id==='ipoids'){dlg.poids=v;price()}});
 $('fing').addEventListener('submit',async e=>{e.preventDefault();if($('isave').disabled)return;const{id,fromR,rayon,unite}=dlg,prix=num(dlg.prix),poids=unite==='g'?null:num(dlg.poids),prixU=bulk(unite)?null:num(dlg.prixU);for(const[k,v]of[['iprixu',prixU],['iprix',prix],['ipoids',poids]])if(Number.isNaN(v))return $(k).focus();const nom=dlg.nom.trim(),k=id||mint('ingredients');$('isave').disabled=true;
@@ -212,7 +219,7 @@ $('iray').innerHTML=RAY.map(x=>`<option>${x}</option>`).join('');$('iunit').inne
 
 function clean(c,id,d){
  if(c==='ingredients')return{id,nom:String(d.nom||''),rayon:String(d.rayon||''),unite:String(d.unite||''),prix:+d.prix||null,poids:+d.poids||null,prixU:+d.prixU||null};
- if(c==='recettes')return{id,nom:String(d.nom||''),pour:+d.pour||1,texte:String(d.texte||''),ing:(Array.isArray(d.ing)?d.ing:[]).map(x=>({id:String(x.id),q:x.q==null?null:+x.q||null}))};
+ if(c==='recettes')return{id,nom:String(d.nom||''),duree:+d.duree>0?Math.round(+d.duree):null,pour:+d.pour||1,texte:String(d.texte||''),ing:(Array.isArray(d.ing)?d.ing:[]).map(x=>({id:String(x.id),q:x.q==null?null:+x.q||null}))};
  return c==='courses'?{n:Math.max(1,+d.n||1)}:{q:+d.q||0};
 }
 $('file').addEventListener('change',e=>{const f=e.target.files[0];if(f)restore(f)});
