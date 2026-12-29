@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Recettes et courses</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Courses">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#c92a17">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header><h1>Recettes et courses</h1><nav aria-label="Sections">
+<button id="n-courses" data-a="go" data-v="courses">Courses</button><button id="n-recettes" data-a="go" data-v="recettes">Recettes</button><button id="n-ingredients" data-a="go" data-v="ingredients">Ingrédients</button><button id="n-sauvegarde" data-a="go" data-v="sauvegarde">Sauvegarde</button></nav></header>
+<p id="note" role="status" hidden></p>
+<main>
+<section id="courses"><div class="pane side"><div class="top"><h2>Au menu</h2></div><div id="menu"></div></div><div class="pane" id="paper"></div></section>
+<section id="recettes" hidden><div class="pane side"><div class="top"><h2>Recettes</h2><button class="go" id="newr" data-a="newR">Nouvelle</button></div><input id="qr" type="search" placeholder="Chercher une recette" aria-label="Chercher une recette"><div id="rlist" style="margin-top:12px"></div></div><div class="pane" id="detail"></div></section>
+<section id="ingredients" hidden><div class="pane"><div class="wrap"><div class="top"><h2>Ingrédients</h2><button class="go" id="newi" data-a="newI">Nouvel ingrédient</button></div><input id="qi" type="search" placeholder="Chercher un ingrédient" aria-label="Chercher un ingrédient"><div id="ilist" style="margin-top:22px"></div></div></div></section>
+<section id="sauvegarde" hidden><div class="pane"><div class="wrap"><h2>Sauvegarde</h2>
+<div class="block" id="install"><h3>Installer l’appli sur l’iPad</h3><p>Faites-le avant d’écrire vos recettes : l’appli installée ne reprend pas celles saisies dans Safari.</p><ol><li>Dans Safari, touchez le bouton Partager.</li><li>Choisissez « Sur l’écran d’accueil », puis Ajouter.</li><li>Ouvrez l’appli depuis sa nouvelle icône.</li></ol></div>
+<div class="block"><h3>Sauvegarder</h3><p>Vos recettes sont gardées uniquement sur cet appareil. Enregistrez de temps en temps une copie dans Fichiers ou iCloud Drive.</p><p id="last" class="soft"></p><div class="acts" style="margin-top:14px"><button class="go" id="export" data-a="exporter">Sauvegarder mes données</button></div></div>
+<div class="block"><h3>Restaurer</h3><p>Choisissez un fichier de sauvegarde. Il remplace tout ce qui est actuellement dans l’appli.</p><div class="acts" style="margin-top:14px"><button id="import" data-a="importer">Choisir un fichier</button></div><input type="file" id="file" accept=".json,application/json" hidden></div>
+</div></div></section>
+</main>
+<dialog id="ding" aria-labelledby="dt"><form id="fing"><h2 id="dt"></h2>
+<label>Nom<input id="iname" autocomplete="off" maxlength="80"></label><div id="warn" role="status"></div>
+<label>Rayon<select id="iray"></select></label>
+<label>Unité, la même dans toutes les recettes<select id="iunit"></select></label><p class="soft" id="iuse"></p>
+<label>Prix en € par kg (facultatif)<input id="iprix" inputmode="decimal" autocomplete="off" placeholder="Exemple : 2,50"></label>
+<label id="lpoids"><span id="tpoids"></span><input id="ipoids" inputmode="decimal" autocomplete="off"></label><p class="soft" id="iest" role="status"></p>
+<div class="acts"><button type="button" class="txt" id="idel" data-a="delI" style="margin-right:auto">Supprimer</button><button type="button" data-a="closeI">Annuler</button><button class="go" id="isave">Enregistrer</button></div></form></dialog>
+<dialog id="dask"><h2 id="askt"></h2><p id="askp" style="margin:12px 0 20px"></p><div class="acts" style="justify-content:flex-end"><button data-a="askNo">Annuler</button><button class="go" data-a="askYes" id="askok"></button></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body></html>

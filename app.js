@@ -1,0 +1,230 @@
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const RAY=['Fruits et légumes','Viandes et poissons','Crémerie et œufs','Épicerie salée','Épicerie sucrée','Épices et condiments','Boulangerie','Surgelés','Boissons','Autre'];
+const UNITS=['g','ml','pièce','c. à soupe','c. à café','gousse','tranche','botte','brin','pincée','sachet','boîte','pot'];
+const BASE=[
+['Fruits et légumes','pièce','Tomate,Oignon,Échalote,Carotte,Courgette,Aubergine,Poivron,Poireau,Citron,Pomme,Avocat,Concombre,Salade'],['Fruits et légumes','g','Pomme de terre,Champignon,Épinard,Haricot vert,Brocoli'],['Fruits et légumes','gousse','Ail'],['Fruits et légumes','botte','Persil,Basilic'],
+['Viandes et poissons','g','Blanc de poulet,Bœuf haché,Lardons,Saumon'],['Viandes et poissons','tranche','Jambon'],
+['Crémerie et œufs','pièce','Œuf'],['Crémerie et œufs','g','Beurre,Gruyère râpé,Parmesan,Mozzarella,Crème fraîche'],['Crémerie et œufs','ml','Lait,Crème liquide'],
+['Épicerie salée','g','Pâtes,Riz,Farine,Lentilles,Pois chiches,Concentré de tomate'],['Épicerie salée','ml','Lait de coco'],['Épicerie salée','c. à soupe',"Huile d'olive,Vinaigre"],
+['Épicerie sucrée','g','Sucre,Chocolat noir'],['Épicerie sucrée','sachet','Levure chimique'],['Épices et condiments','pincée','Sel,Poivre'],['Épices et condiments','c. à café','Curry,Cumin,Moutarde']];
+const KEY='appli-courses:donnees',COLS=['ingredients','recettes','courses','coches'];
+let ready=false,I=new Map,R=new Map,S=new Map,C=new Map;
+let view='courses',cur=null,draft=null,dlg=null,asked=null,pers={};
+const store={get(k,d){try{return localStorage.getItem('appli-courses:'+k)??d}catch{return d}},set(k,v){try{localStorage.setItem('appli-courses:'+k,v)}catch{}}};
+const defN=()=>Math.max(1,+store.get('personnes',2)||2);
+
+// quantités
+const num=s=>{s=String(s??'').trim().replace(',','.');if(!s)return null;const f=s.match(/^(\d+)\s*\/\s*(\d+)$/),n=f?f[1]/f[2]:+s;return Number.isFinite(n)&&n>0?n:NaN};
+const fr=(n,d=2)=>n.toLocaleString('fr-FR',{maximumFractionDigits:d});
+const inp=n=>n==null?'':String(+n.toFixed(4)).replace('.',',');
+const isSpoon=u=>u.startsWith('c. à')||u==='pincée';
+const buyN=(n,u)=>isSpoon(u)?Math.ceil(n*2-1e-6)/2:Math.ceil(n-1e-6);
+// prix : €/kg × grammes ; null si une donnée manque
+const eur=n=>n.toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
+const grams=g=>g.unite==='g'?1:g.poids??(g.unite==='ml'?1:null);
+const cost=(n,g)=>n==null||g.prix==null||grams(g)==null?null:n*grams(g)/1000*g.prix;
+function qty(n,u,buy){
+ if(n==null)return'';
+ const spoon=isSpoon(u);
+ if(buy)n=buyN(n,u);
+ if(u==='g'||u==='ml')return n>=1000?fr(n/1000)+(u==='g'?' kg':' l'):fr(n,n<10?1:0)+' '+u;
+ if(u==='pièce')return fr(n);
+ return fr(n)+' '+u+(n>=2&&!spoon||n>=2&&u==='pincée'?'s':'');
+}
+// doublons
+const norm=s=>s.toLowerCase().replace(/œ/g,'oe').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').split(' ').filter(w=>w&&!/^(de|du|des|d|l|la|le|les|a|au|aux|en)$/.test(w)).map(w=>w.length>3?w.replace(/[sx]$/,''):w).join(' ');
+function lev(a,b){let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));p=c}return p[b.length]}
+function twins(name,skip){
+ const n=norm(name),r={same:null,near:[]};if(!n)return r;const w=n.split(' ');
+ for(const x of I.values()){if(x.id===skip)continue;const m=norm(x.nom),v=m.split(' ');
+  if(m===n)r.same=x;else if(w.every(k=>v.includes(k))||v.every(k=>w.includes(k))||Math.min(n.length,m.length)>3&&lev(n,m)<=(n.length>6?2:1))r.near.push(x)}
+ return r;
+}
+const byName=(a,b)=>a.nom.localeCompare(b.nom,'fr'),recs=()=>[...R.values()].sort(byName),ings=()=>[...I.values()].sort(byName);
+const uses=id=>recs().filter(r=>r.ing.some(x=>x.id===id));
+const find=(l,q)=>{q=norm(q);return q?l.filter(x=>norm(x.nom).includes(q)):l};
+
+// données : tout est dans localStorage, sur cet appareil. read() lève une erreur si le contenu est illisible.
+function read(){const t=localStorage.getItem(KEY),d=t?JSON.parse(t):{};for(const c of COLS)d[c]=d[c]||{};return d}
+function load(d){[I,R,S,C].forEach((m,i)=>{const c=COLS[i];m.clear();for(const id in d[c])m.set(id,clean(c,id,d[c][id]))})}
+function keep(d){
+ try{localStorage.setItem(KEY,JSON.stringify(d))}
+ catch(e){toast(e.name==='QuotaExceededError'?'La mémoire est pleine : rien n’a été enregistré.':'Enregistrement impossible.');return false}
+ load(d);draw();return true;
+}
+async function write(path,data){
+ if(!ready){toast('Vos données ne sont pas accessibles.');return false}
+ const[c,id]=path.split('/');let d;
+ try{d=read()}catch{toast('Enregistrement impossible.');return false}
+ if(data)d[c][id]=data;else delete d[c][id];
+ return keep(d);
+}
+const mint=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
+let tt;function toast(m){$('toast').textContent=m;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,3500)}
+function ask(t,p,ok,fn){asked=fn;$('askt').textContent=t;$('askp').textContent=p;$('askok').textContent=ok;$('dask').showModal()}
+
+// affichage
+function put(el,h){if(el._h===h)return;const f=document.activeElement?.id;el._h=h;el.innerHTML=h;if(f&&document.activeElement?.id!==f)$(f)?.focus({preventScroll:true})}
+const stepper=(k,id,n)=>`<div class="step"><button id="${k}m-${esc(id)}" data-a="${k}" data-d="-1" data-id="${esc(id)}" aria-label="Une personne de moins"${n<=1?' disabled':''}>−</button><output>${n} pers.</output><button id="${k}p-${esc(id)}" data-a="${k}" data-d="1" data-id="${esc(id)}" aria-label="Une personne de plus">+</button></div>`;
+function shopping(){
+ const t=new Map;
+ for(const[id,s]of S){const r=R.get(id);if(!r)continue;for(const x of r.ing){const g=I.get(x.id);if(!g)continue;const e=t.get(x.id)||{g,q:null};if(x.q!=null)e.q=(e.q||0)+x.q*s.n;t.set(x.id,e)}}
+ const l=[...t.values()].map(e=>{const c=C.get(e.g.id);return{...e,eur:cost(e.q==null?null:buyN(e.q,e.g.unite),e.g),ok:!!c&&Math.abs((c.q||0)-(e.q||0))<1e-6}});
+ return RAY.map(r=>[r,l.filter(e=>(RAY.includes(e.g.rayon)?e.g.rayon:'Autre')===r).sort((a,b)=>byName(a.g,b.g))]).filter(x=>x[1].length);
+}
+function drawCourses(){
+ put($('menu'),!ready?'':R.size?recs().map(r=>{const s=S.get(r.id);return`<div class="row"><button class="pick" id="pk-${esc(r.id)}" data-a="pick" data-id="${esc(r.id)}" aria-pressed="${!!s}"><span class="box"></span><span class="nm">${esc(r.nom)}</span></button>${s?stepper('sn',r.id,s.n):''}</div>`}).join(''):`<div class="empty"><p>Enregistrez une première recette : vous pourrez ensuite la cocher ici pour remplir la liste.</p><button class="go" id="first" data-a="newR">Écrire une recette</button></div>`);
+ const g=shopping(),all=g.flatMap(x=>x[1]),left=all.filter(e=>!e.ok).length,known=all.filter(e=>e.eur!=null),miss=all.filter(e=>e.eur==null);
+ put($('paper'),`<div class="top"><h2>Liste de courses</h2>${all.length?`<div style="display:flex;gap:8px"><button id="copy" data-a="copy">Copier</button><button id="clear" data-a="clear">Vider</button></div>`:''}</div>`+(all.length?`<p>${left?`${left} article${left>1?'s':''} à prendre`:'Tout est dans le panier'}</p>`+(known.length?`<div class="total"><span>Panier estimé</span><strong>${eur(known.reduce((a,e)=>a+e.eur,0))}</strong></div>`:'')+(miss.length?`<p class="miss">${known.length?'Non compté':'Pour estimer le panier, indiquez le prix au kilo dans Ingrédients. Sans estimation'} : ${esc(miss.map(e=>e.g.nom).join(', '))}.</p>`:'')+g.map(([r,l])=>`<h3>${esc(r)}</h3><ul>${l.map(e=>`<li><button id="ck-${esc(e.g.id)}" data-a="check" data-id="${esc(e.g.id)}" data-q="${e.q||0}" aria-pressed="${e.ok}"><span class="box"></span><span class="nm">${esc(e.g.nom)}</span><span class="q">${esc(qty(e.q,e.g.unite,true))}</span><span class="eur">${e.eur==null?'':eur(e.eur)}</span></button></li>`).join('')}</ul>`).join(''):`<p>${S.size?'Les recettes cochées n’ont pas d’ingrédients.':'Cochez des recettes : les ingrédients s’additionnent ici, rayon par rayon.'}</p>`));
+}
+function drawR(){
+ const l=find(recs(),$('qr').value);
+ put($('rlist'),l.map(r=>`<button class="item" id="r-${esc(r.id)}" data-a="openR" data-id="${esc(r.id)}" aria-current="${r.id===cur}"><span class="nm">${esc(r.nom)}</span></button>`).join('')||(ready?`<p class="soft">${R.size?'Aucune recette à ce nom.':'Aucune recette pour l’instant.'}</p>`:''));
+ $('recettes').classList.toggle('open',!!(draft||cur));
+ if(draft)return;
+ const r=R.get(cur);
+ if(!r){put($('detail'),`<div class="empty"><h2>${R.size?'Choisissez une recette':'Votre première recette'}</h2><p style="margin-top:12px">${R.size?'Son détail s’affichera ici.':'Un nom, des ingrédients choisis dans votre liste, la préparation : c’est prêt.'}</p>${R.size?'':'<button class="go" id="first2" data-a="newR">Écrire une recette</button>'}<button class="back" data-a="backR">Retour</button></div>`);return}
+ const n=pers[r.id]||S.get(r.id)?.n||defN(),s=S.has(r.id);
+ put($('detail'),`<button class="txt back" data-a="backR">Toutes les recettes</button><div class="top"><h2>${esc(r.nom)}</h2><button id="edr" data-a="editR">Modifier</button></div>
+ <div class="top">${stepper('dn',r.id,n)}<button class="go" id="addl" data-a="toList">${s?'Mettre à jour la liste':'Ajouter aux courses'}</button></div>
+ <ul class="lines">${r.ing.map(x=>{const g=I.get(x.id);return`<li><span class="nm">${esc(g?g.nom:'Ingrédient supprimé')}</span><span class="q">${g?esc(qty(x.q==null?null:x.q*n,g.unite))||'<span class="soft" style="font-weight:400">à votre goût</span>':''}</span></li>`}).join('')||'<li class="soft">Pas encore d’ingrédients.</li>'}</ul>
+ <div class="block"><h3>Préparation</h3><p class="prep">${r.texte?esc(r.texte):'<span class="soft">Rien d’écrit pour l’instant.</span>'}</p></div>`);
+}
+function drawEdit(){
+ $('recettes').classList.add('open');
+ put($('detail'),`<div class="top"><h2>${draft.id?'Modifier la recette':'Nouvelle recette'}</h2></div>
+ <label>Nom<input id="rname" maxlength="120" value="${esc(draft.nom)}" autocomplete="off"></label>
+ <div class="block"><h3>Ingrédients</h3><div class="pour"><label for="rpour">Quantités écrites pour</label><input id="rpour" inputmode="numeric" value="${esc(draft.pour)}"><span id="pourt">personne(s)</span></div>
+ <p class="soft">Laissez 1 pour saisir par personne. Sinon, l’appli divise pour vous.</p><ul class="edl" id="edl"></ul>
+ <label style="margin-top:16px">Ajouter un ingrédient<input id="rq" type="search" placeholder="Tapez : tomate, farine…" autocomplete="off"></label><div class="sug" id="sug"></div></div>
+ <label class="block">Préparation<textarea id="rtext" placeholder="Les étapes de la recette">${esc(draft.texte)}</textarea></label>
+ <div class="acts"><button class="go" id="saver" data-a="saveR">Enregistrer</button><button id="cancelr" data-a="cancelR">Annuler</button>${draft.id?'<button class="txt" id="delr" data-a="delR" style="margin-left:auto">Supprimer</button>':''}</div>`);
+ drawLines();drawSug();
+}
+function drawLines(){
+ const el=$('edl');if(!el)return;
+ put(el,draft.ing.map((x,i)=>{const g=I.get(x.id);return`<li><span class="nm">${esc(g?.nom||'Ingrédient supprimé')}</span><input id="q-${esc(x.id)}" data-i="${i}" inputmode="decimal" value="${esc(x.s)}" placeholder="Qté" aria-label="Quantité, ${esc(g?.nom)}"><span class="soft">${esc(g?.unite)}</span><button data-a="rmL" data-i="${i}" aria-label="Retirer ${esc(g?.nom)}">×</button></li>`}).join(''));
+}
+function drawSug(){
+ const el=$('sug');if(!el)return;const q=$('rq').value.trim(),has=new Set(draft.ing.map(x=>x.id));
+ const l=find(ings(),q).filter(x=>!has.has(x.id)).slice(0,q?12:18),t=twins(q);
+ put(el,l.map(x=>`<button data-a="addL" data-id="${esc(x.id)}">${esc(x.nom)}</button>`).join('')+(q&&!t.same?`<button class="go" data-a="newFrom">Créer « ${esc(q)} »</button>`:'')+(q&&t.same&&has.has(t.same.id)?`<p class="soft">${esc(t.same.nom)} est déjà dans la recette.</p>`:'')+(!q&&!I.size?'<p class="soft">Votre liste d’ingrédients est vide : tapez un nom pour en créer un.</p>':''));
+}
+function drawI(){
+ const l=find(ings(),$('qi').value);
+ put($('ilist'),(ready&&I.size<10&&!$('qi').value?`<div class="empty"><p>${I.size?'Vous pouvez aussi partir d’une liste d’ingrédients courants.':'Créez vos ingrédients un par un, ou partez d’une liste d’ingrédients courants que vous pourrez modifier.'}</p><button class="go" id="base" data-a="base">Ajouter les ingrédients courants</button></div>`:'')+'<div class="cols">'+RAY.map(r=>[r,l.filter(x=>(RAY.includes(x.rayon)?x.rayon:'Autre')===r)]).filter(x=>x[1].length).map(([r,a])=>`<div><h3>${esc(r)}</h3>${a.map(x=>`<button class="item" id="i-${esc(x.id)}" data-a="editI" data-id="${esc(x.id)}"><span class="nm">${esc(x.nom)}</span><span class="soft">${x.prix==null?'':fr(x.prix)+' €/kg, '}${esc(x.unite)}</span></button>`).join('')}</div>`).join('')+'</div>'+(l.length||!I.size?'':'<p class="soft">Aucun ingrédient à ce nom.</p>'));
+}
+const standalone=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+function drawS(){
+ $('install').hidden=standalone();$('export').disabled=$('import').disabled=!ready;
+ const t=+store.get('derniere',0);$('last').textContent=t?'Dernière sauvegarde : '+new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})+'.':'Aucune sauvegarde pour l’instant.';
+}
+function parseBackup(text){
+ const f=JSON.parse(text),src=f?.donnees;if(f?.app!=='recettes-et-courses'||!src||typeof src!=='object')throw 0;
+ const d={};
+ for(const c of COLS){d[c]={};for(const[id,x]of Object.entries(src[c]||{}))if(/^[\w-]+$/.test(id)&&x&&typeof x==='object'){const{id:_,...v}=clean(c,id,x);d[c][id]=v}}
+ return d;
+}
+async function restore(file){
+ let d;try{d=parseBackup(await file.text())}catch{return toast('Ce fichier n’est pas une sauvegarde de l’appli.')}
+ const n=(o,m)=>{const k=Object.keys(o).length;return`${k} ${m}${k>1?'s':''}`};
+ ask('Restaurer cette sauvegarde ?',`Le fichier contient ${n(d.recettes,'recette')} et ${n(d.ingredients,'ingrédient')}. Vos données actuelles (${R.size} recette${R.size>1?'s':''}, ${I.size} ingrédient${I.size>1?'s':''}) seront remplacées.`,'Remplacer',()=>{draft=null;cur=null;if(keep(d))toast('Sauvegarde restaurée.')});
+}
+function draw(){
+ for(const v of['courses','recettes','ingredients','sauvegarde']){$(v).hidden=v!==view;$('n-'+v).toggleAttribute('aria-current',v===view);if(v===view)$('n-'+v).setAttribute('aria-current','page')}
+ for(const b of['newr','newi'])$(b).disabled=!ready;
+ drawCourses();drawR();drawI();drawS();if(draft){if(!$('edl'))drawEdit();else{drawLines();drawSug()}}
+}
+function go(v){view=v;draw();try{history.replaceState(null,'','#'+v)}catch{}}
+
+// ingrédient
+function openI(d){
+ dlg=d;d.prix=typeof d.prix==='string'?d.prix:inp(d.prix);d.poids=typeof d.poids==='string'?d.poids:inp(d.poids);$('iprix').value=d.prix;$('ipoids').value=d.poids;$('dt').textContent=d.id?'Modifier l’ingrédient':'Nouvel ingrédient';$('iname').value=d.nom;$('iray').value=d.rayon;$('iunit').value=d.unite;
+ $('idel').hidden=!d.id;const u=d.id?uses(d.id):[];$('iuse').textContent=u.length?`Utilisé dans : ${u.map(r=>r.nom).join(', ')}. Si vous changez l’unité, corrigez aussi les quantités de ces recettes.`:'';
+ warn();price();if(!$('ding').open)$('ding').showModal();
+}
+function price(){
+ const u=dlg.unite,p=num(dlg.prix),w=num(dlg.poids),g={unite:u,prix:p,poids:w};
+ $('lpoids').hidden=u==='g';$('tpoids').textContent=u==='ml'?'Poids de 1 ml en grammes (1 si vide)':`Poids moyen en grammes, pour 1 ${u}`;
+ $('iest').textContent=Number.isNaN(p)||u!=='g'&&Number.isNaN(w)?'Écrivez un nombre, par exemple 2,50.':p==null?'':u==='g'||u==='ml'?`100 ${u} coûtent environ ${eur(cost(100,g))}.`:w==null?'Sans ce poids, l’ingrédient ne sera pas compté dans le panier.':`1 ${u} coûte environ ${eur(cost(1,g))}.`;
+}
+function warn(){
+ const t=twins(dlg.nom,dlg.id),l=t.same?[t.same]:dlg.nom===I.get(dlg.id)?.nom?[]:t.near.slice(0,4);
+ $('isave').disabled=!norm(dlg.nom)||!!t.same;
+ put($('warn'),!l.length?'':(t.same?'Cet ingrédient existe déjà : ':'Déjà dans la liste, est-ce le même ? ')+(dlg.fromR?`<div class="sug">${l.map(x=>`<button type="button" data-a="useI" data-id="${esc(x.id)}">Utiliser ${esc(x.nom)}</button>`).join('')}</div>`:l.map(x=>esc(x.nom)).join(', ')));
+}
+function addLine(id){if(!draft.ing.some(x=>x.id===id))draft.ing.push({id,s:''});$('rq').value='';drawLines();drawSug();$('q-'+id)?.focus()}
+
+const A={
+ go:d=>go(d.v),
+ pick:d=>S.has(d.id)?write('courses/'+d.id,null):write('courses/'+d.id,{n:pers[d.id]||defN()}),
+ sn:d=>{const n=Math.max(1,S.get(d.id).n+ +d.d);store.set('personnes',n);write('courses/'+d.id,{n})},
+ dn:d=>{pers[d.id]=Math.max(1,(pers[d.id]||S.get(d.id)?.n||defN())+ +d.d);drawR()},
+ toList:async()=>{const n=pers[cur]||S.get(cur)?.n||defN();store.set('personnes',n);if(await write('courses/'+cur,{n}))toast('La liste de courses est à jour.')},
+ check:d=>{const on=$('ck-'+d.id).getAttribute('aria-pressed')==='true';write('coches/'+d.id,on?null:{q:+d.q})},
+ clear:()=>ask('Vider la liste ?','Les recettes seront décochées. Elles restent enregistrées.','Vider',()=>{for(const id of S.keys())write('courses/'+id,null);for(const id of C.keys())write('coches/'+id,null)}),
+ copy:async()=>{const t=shopping().map(([r,l])=>r+'\n'+l.filter(e=>!e.ok).map(e=>'- '+e.g.nom+(e.q!=null?' : '+qty(e.q,e.g.unite,true):'')).join('\n')).filter(x=>x.includes('\n- ')).join('\n\n');try{await navigator.clipboard.writeText(t);toast('Liste copiée, à coller dans Notes ou un message.')}catch{toast('La copie a été refusée par le navigateur.')}},
+ openR:d=>leave(()=>{draft=null;cur=d.id;drawR();$('detail').scrollTop=0}),
+ backR:()=>{cur=null;drawR()},
+ newR:()=>leave(()=>{if(!ready)return toast('Chargement en cours…');cur=null;view='recettes';draft={id:null,nom:'',pour:'1',texte:'',ing:[]};draft.was=JSON.stringify(draft);$('detail')._h=null;$('detail').innerHTML='';draw();$('detail').scrollTop=0;$('rname').focus()}),
+ editR:()=>{const r=R.get(cur),p=r.pour||1;draft={id:r.id,nom:r.nom,pour:String(p),texte:r.texte||'',ing:r.ing.map(x=>({id:x.id,s:x.q==null?'':inp(x.q*p)}))};draft.was=JSON.stringify(draft);drawEdit();$('detail').scrollTop=0},
+ cancelR:()=>leave(()=>{draft=null;drawR()}),
+ saveR:async()=>{
+  const nom=draft.nom.trim(),p=num(draft.pour);if(!nom){toast('Donnez un nom à la recette.');return $('rname').focus()}
+  if(!(p>=1)||p%1){toast('Le nombre de personnes doit être un entier.');return $('rpour').focus()}
+  const ing=[];for(const x of draft.ing){const q=num(x.s);if(Number.isNaN(q)){toast('Quantité à corriger : '+(I.get(x.id)?.nom||''));return $('q-'+x.id).focus()}ing.push({id:x.id,q:q==null?null:q/p})}
+  const id=draft.id||mint('recettes');$('saver').disabled=true;
+  if(await write('recettes/'+id,{nom,pour:p,texte:draft.texte.trim(),ing})){draft=null;cur=id;draw();$('detail').scrollTop=0;toast('Recette enregistrée.')}else if($('saver'))$('saver').disabled=false},
+ delR:()=>{const id=draft.id;ask('Supprimer cette recette ?','Elle disparaîtra définitivement, y compris de la liste de courses.','Supprimer',async()=>{if(await write('recettes/'+id,null)){if(S.has(id))write('courses/'+id,null);draft=null;cur=null;draw()}})},
+ rmL:d=>{draft.ing.splice(+d.i,1);drawLines();drawSug()},
+ addL:d=>addLine(d.id),
+ newFrom:()=>{const q=$('rq').value.trim();openI({id:null,nom:q[0].toUpperCase()+q.slice(1),rayon:RAY[0],unite:'g',fromR:true})},
+ newI:()=>openI({id:null,nom:$('qi').value.trim(),rayon:RAY[0],unite:'g'}),
+ editI:d=>openI({...I.get(d.id)}),
+ useI:d=>{$('ding').close();addLine(d.id)},
+ closeI:()=>$('ding').close(),
+ delI:()=>{const u=uses(dlg.id),id=dlg.id;if(u.length||draft?.ing.some(x=>x.id===id))return toast('Impossible : cet ingrédient sert encore dans une recette.');$('ding').close();ask('Supprimer cet ingrédient ?','Aucune recette enregistrée ne l’utilise.','Supprimer',()=>{write('ingredients/'+id,null);if(C.has(id))write('coches/'+id,null)})},
+ base:async(d,b)=>{b.disabled=true;toast('Ajout en cours…');for(const[rayon,unite,l]of BASE)for(const nom of l.split(','))if(!twins(nom).same&&!await write('ingredients/'+mint('ingredients'),{nom,rayon,unite}))return drawI();toast('Ingrédients ajoutés.')},
+ exporter:async()=>{
+  const now=new Date,p=n=>String(n).padStart(2,'0'),name=`recettes-${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())}.json`;
+  const f=new File([JSON.stringify({app:'recettes-et-courses',version:1,date:now.toISOString(),donnees:read()},null,1)],name,{type:'application/json'});
+  if(navigator.maxTouchPoints>0&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]})}catch(e){if(e.name!=='AbortError')toast('Le partage a échoué. Réessayez.');return}}
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+  store.set('derniere',+now);drawS()},
+ importer:()=>leave(()=>{drawR();$('file').value='';$('file').click()}),
+ askNo:()=>$('dask').close(),askYes:()=>{$('dask').close();asked?.()}
+};
+function leave(fn){if(draft){const{was,...d}=draft;if(JSON.stringify(d)!==was)return ask('Abandonner les modifications ?','Ce que vous avez écrit dans cette recette sera perdu.','Abandonner',()=>{draft=null;fn()})}draft=null;fn()}
+addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset,b)});
+addEventListener('input',e=>{const t=e.target,v=t.value;
+ if(t.id==='qr')drawR();else if(t.id==='qi')drawI();else if(t.id==='rq')drawSug();
+ else if(t.id==='rname')draft.nom=v;else if(t.id==='rpour')draft.pour=v;else if(t.id==='rtext')draft.texte=v;
+ else if(t.dataset.i&&draft){draft.ing[+t.dataset.i].s=v;$('edl')._h=null}
+ else if(dlg&&t.id==='iname'){dlg.nom=v;warn()}else if(dlg&&t.id==='iray')dlg.rayon=v;else if(dlg&&t.id==='iunit'){dlg.unite=v;dlg.poids=$('ipoids').value='';price()}else if(dlg&&t.id==='iprix'){dlg.prix=v;price()}else if(dlg&&t.id==='ipoids'){dlg.poids=v;price()}});
+$('fing').addEventListener('submit',async e=>{e.preventDefault();if($('isave').disabled)return;const{id,fromR,rayon,unite}=dlg,prix=num(dlg.prix),poids=unite==='g'?null:num(dlg.poids);if(Number.isNaN(prix)||Number.isNaN(poids))return $(Number.isNaN(prix)?'iprix':'ipoids').focus();const nom=dlg.nom.trim(),k=id||mint('ingredients');$('isave').disabled=true;
+ if(await write('ingredients/'+k,{nom,rayon,unite,prix,poids})){$('ding').close();I.set(k,{id:k,nom,rayon,unite,prix,poids});if(fromR&&draft)addLine(k);draw()}else $('isave').disabled=false});
+$('ding').addEventListener('close',()=>dlg=null);
+addEventListener('hashchange',()=>{const v=location.hash.slice(1);if($('n-'+v))go(v)});
+$('iray').innerHTML=RAY.map(x=>`<option>${x}</option>`).join('');$('iunit').innerHTML=UNITS.map(x=>`<option>${x}</option>`).join('');
+
+function clean(c,id,d){
+ if(c==='ingredients')return{id,nom:String(d.nom||''),rayon:String(d.rayon||''),unite:String(d.unite||''),prix:+d.prix||null,poids:+d.poids||null};
+ if(c==='recettes')return{id,nom:String(d.nom||''),pour:+d.pour||1,texte:String(d.texte||''),ing:(Array.isArray(d.ing)?d.ing:[]).map(x=>({id:String(x.id),q:x.q==null?null:+x.q||null}))};
+ return c==='courses'?{n:Math.max(1,+d.n||1)}:{q:+d.q||0};
+}
+$('file').addEventListener('change',e=>{const f=e.target.files[0];if(f)restore(f)});
+
+// iPadOS peut fermer l'appli en arrière-plan : on garde la saisie en cours
+const park=()=>store.set('brouillon',JSON.stringify({view,cur,draft,dlg}));
+addEventListener('pagehide',park);document.addEventListener('visibilitychange',()=>{if(document.hidden)park()});
+addEventListener('storage',e=>{if(e.key===KEY&&ready){try{load(read());draw()}catch{}}});
+
+let h={};try{h=JSON.parse(store.get('brouillon','{}'))||{}}catch{}
+view=$('n-'+h.view)?h.view:'courses';draft=h.draft||null;cur=h.cur||null;
+try{load(read());ready=true}
+catch{$('note').textContent='Les données enregistrées sur cet appareil sont illisibles. Rien n’a été effacé.';$('note').hidden=false}
+draw();if(h.dlg&&ready)openI(h.dlg);
+navigator.storage?.persist?.().catch(()=>{});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
