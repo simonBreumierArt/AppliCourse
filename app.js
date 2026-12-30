@@ -124,7 +124,7 @@ function drawCourses(){
  const vues=recs().filter(r=>!filtre||S.has(r.id)||!saison(r).hors.length);
  put($('menu'),!ready?'':R.size&&!vues.length?'<p class="soft">Aucune recette de saison ce mois-ci.</p>':R.size?DUREES.map(([t,aide,ok])=>[t,aide,vues.filter(r=>ok(r.duree))]).filter(x=>x[2].length).map(([t,aide,l])=>`<div class="dur"><h3>${t} <span class="soft">${aide}</span></h3>${l.map(r=>{const s=S.get(r.id);return`<div class="row"><button class="pick" id="pk-${esc(r.id)}" data-a="pick" data-id="${esc(r.id)}" aria-pressed="${!!s}"><span class="box"></span><span class="dot ${past.get(r.id)[0]}"></span><span class="nm">${esc(r.nom)}${r.duree==null?'':` <span class="soft tps">${mins(r.duree)}</span>`}<span class="sais">${past.get(r.id)[1]}</span>${(t=>t?`<span class="sais">${esc(t)}</span>`:'')(texteSaison(saison(r)))}</span></button>${s?stepper('sn',r.id,s.n):''}</div>`}).join('')}</div>`).join(''):`<div class="empty"><p>Enregistrez une première recette : vous pourrez ensuite la cocher ici pour remplir la liste.</p><button class="go" id="first" data-a="newR">Écrire une recette</button></div>`);
  const g=shopping(),all=g.flatMap(x=>x[1]),left=all.filter(e=>!e.ok).length,known=all.filter(e=>e.eur!=null),miss=all.filter(e=>e.eur==null);
- put($('paper'),`<div class="top"><h2>Liste de courses</h2>${all.length?`<div style="display:flex;gap:8px"><button id="copy" data-a="copy">Copier</button><button id="clear" data-a="clear">Vider</button></div>`:''}</div>`+(all.length?`<p>${left?`${left} article${left>1?'s':''} à prendre`:'Tout est dans le panier'}</p>`+(known.length?`<div class="total"><span>Panier estimé</span><strong>${eur(known.reduce((a,e)=>a+e.eur,0))}</strong></div>`:'')+(miss.length?`<p class="miss">${known.length?'Non compté':'Pour estimer le panier, indiquez les prix dans Ingrédients. Sans estimation'} : ${esc(miss.map(e=>e.g.nom).join(', '))}.</p>`:'')+g.map(([r,l])=>`<h3>${esc(r)}</h3><ul>${l.map(e=>`<li><button id="ck-${esc(e.g.id)}" data-a="check" data-id="${esc(e.g.id)}" data-q="${e.q||0}" aria-pressed="${e.ok}"><span class="box"></span><span class="nm">${esc(e.g.nom)}</span><span class="q">${esc(qty(e.q,e.g.unite,true))}</span><span class="eur">${e.eur==null?'':eur(e.eur)}</span></button></li>`).join('')}</ul>`).join(''):`<p>${S.size?'Les recettes cochées n’ont pas d’ingrédients.':'Cochez des recettes : les ingrédients s’additionnent ici, rayon par rayon.'}</p>`));
+ put($('paper'),`<div class="top"><h2>Liste de courses</h2>${all.length?`<div style="display:flex;gap:8px;flex-wrap:wrap"><button id="carrefour" data-a="carrefour">Panier Carrefour</button><button id="copy" data-a="copy">Copier</button><button id="clear" data-a="clear">Vider</button></div>`:''}</div>`+(all.length?`<p>${left?`${left} article${left>1?'s':''} à prendre`:'Tout est dans le panier'}</p>`+(known.length?`<div class="total"><span>Panier estimé</span><strong>${eur(known.reduce((a,e)=>a+e.eur,0))}</strong></div>`:'')+(miss.length?`<p class="miss">${known.length?'Non compté':'Pour estimer le panier, indiquez les prix dans Ingrédients. Sans estimation'} : ${esc(miss.map(e=>e.g.nom).join(', '))}.</p>`:'')+g.map(([r,l])=>`<h3>${esc(r)}</h3><ul>${l.map(e=>`<li><button id="ck-${esc(e.g.id)}" data-a="check" data-id="${esc(e.g.id)}" data-q="${e.q||0}" aria-pressed="${e.ok}"><span class="box"></span><span class="nm">${esc(e.g.nom)}</span><span class="q">${esc(qty(e.q,e.g.unite,true))}</span><span class="eur">${e.eur==null?'':eur(e.eur)}</span></button></li>`).join('')}</ul>`).join(''):`<p>${S.size?'Les recettes cochées n’ont pas d’ingrédients.':'Cochez des recettes : les ingrédients s’additionnent ici, rayon par rayon.'}</p>`));
 }
 function drawR(){
  const l=find(recs(),$('qr').value);
@@ -212,7 +212,25 @@ function warn(){
 }
 function addLine(id){if(!draft.ing.some(x=>x.id===id))draft.ing.push({id,s:''});$('rq').value='';drawLines();drawSug();$('q-'+id)?.focus()}
 
+// demande à coller dans l'assistant de l'appli Carrefour : seulement les articles pas encore cochés
+function demandeCarrefour(){
+ const l=shopping().flatMap(x=>x[1]).filter(e=>!e.ok);
+ return l.length?`Transforme cette liste de courses en panier Carrefour.
+
+Consignes :
+- Ajoute un produit pour chaque article de la liste.
+- Les quantités sont celles dont j'ai besoin pour cuisiner : choisis le plus petit conditionnement qui suffit, ou plusieurs s'il le faut.
+- Pour un article sans quantité, prends le plus petit conditionnement.
+- Si un produit n'est pas disponible, propose-moi un équivalent.
+- N'ajoute rien d'autre et ne valide pas la commande.
+- À la fin, dis-moi quels articles tu n'as pas trouvés et le total du panier.
+
+Ma liste :
+${l.map(e=>'- '+e.g.nom+(e.q==null?'':' : '+qty(e.q,e.g.unite,true)+(e.g.unite==='pièce'?(buyN(e.q,e.g.unite)>1?' pièces':' pièce'):''))).join('\n')}`:'';
+}
+
 const A={
+ carrefour:async()=>{const t=demandeCarrefour();if(!t)return toast('Tout est déjà dans le panier.');try{await navigator.clipboard.writeText(t);toast('Demande copiée, à coller dans l’assistant de l’appli Carrefour.')}catch{toast('La copie a été refusée par le navigateur.')}},
  go:d=>go(d.v),
  pick:d=>S.has(d.id)?write('courses/'+d.id,null):write('courses/'+d.id,{n:pers[d.id]||defN()}),
  sn:d=>{const n=Math.max(1,S.get(d.id).n+ +d.d);store.set('personnes',n);write('courses/'+d.id,{n})},
