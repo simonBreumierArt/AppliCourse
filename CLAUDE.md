@@ -1,0 +1,16 @@
+# Recettes et courses
+
+PWA pour iPad en HTML, CSS et JavaScript, sans dépendance ni compilation. Voir README.md. Réponses et interface en français.
+
+- Augmenter `VERSION` dans `sw.js` à chaque modification de l'appli.
+- Le dépôt est public : ne jamais y mettre de recettes. `recettes-*.json` est ignoré par Git.
+- Ne pas casser la lecture des données déjà enregistrées sur l'iPad (`clean()` dans `app.js`).
+
+## Photos de recettes vers JSON
+
+Quand l'utilisateur donne une ou plusieurs photos de recettes, créer **un seul** fichier `recettes-import-AAAA-MM-JJ.json`
+à la racine, contenant toutes les recettes, au format décrit dans README.md (« Importer des recettes »).
+
+- Reprendre les noms et unités d'ingrédients de `recettes-depart.json` quand il existe et que l'ingrédient y figure.
+- Ne rien inventer : `null` pour ce qui est illisible ou absent, et le signaler dans la réponse.
+- Vérifier que le JSON est valide et que le nombre de personnes correspond aux quantités relevées.

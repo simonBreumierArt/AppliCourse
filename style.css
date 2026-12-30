@@ -53,6 +53,10 @@ main>section{height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax
 .dur{margin-bottom:26px}.dur h3{font-size:20px}.dur h3 .soft{font-size:15px;font-weight:400;margin-left:4px}.tps{font-size:15px;white-space:nowrap;margin-left:4px}
 #fsais{display:flex;align-items:center;gap:10px}#fsais .box{width:22px;height:22px;border-radius:6px}
 #fsais[aria-pressed=true]{background:var(--red);color:#fff}
+#dimp{width:min(620px,calc(100vw - 32px))}#imptxt{min-height:110px}
+#implist{margin-top:18px;overflow-wrap:anywhere}#implist section{border-top:1px solid var(--line);margin-top:18px;padding-top:16px;display:grid;gap:10px}#implist li{margin-top:10px}#implist h3{font-size:20px}
+.deux{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:end}.note{color:var(--redink)}.note input{color:var(--ink)}
+.duo{display:flex;gap:8px;flex-wrap:wrap}
 .dot{flex:none;display:inline-block;width:16px;height:16px;border-radius:50%}
 .vert{background:#2f9e4d}.orange{background:#f59a00}.rouge{background:#d6281a}.gris{background:#9b9693}
 #legende{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px;margin-bottom:18px}#legende span{display:inline-flex;align-items:center;gap:6px}

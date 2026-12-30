@@ -20,3 +20,22 @@ L'iPad télécharge la nouvelle version à l'ouverture suivante et l'affiche une
 
 L'appli doit être en ligne en HTTPS. L'ouvrir dans Safari, puis Partager > Sur l'écran d'accueil.
 Changer d'adresse web fait repartir de données vides : faire une sauvegarde avant.
+
+## Importer des recettes
+
+Recettes > Importer accepte un fichier contenant une ou plusieurs recettes :
+
+```json
+{"recettes": [
+  {"nom": "Quiche lorraine", "personnes": 4, "duree": 60,
+   "preparation": ["Première étape.", "Deuxième étape."],
+   "ingredients": [
+     {"nom": "Lardons", "quantite": 200, "unite": "g", "rayon": "Viandes et poissons"},
+     {"nom": "Sel", "quantite": null, "unite": "pincée", "rayon": "Épices et condiments"}]}
+]}
+```
+
+- Les quantités sont pour `personnes`, pas par personne.
+- `duree` (minutes, cuisson comprise) et `quantite` valent `null` si elles sont inconnues.
+- `unite` : g, ml, pièce, c. à soupe, c. à café, gousse, tranche, botte, brin, pincée, sachet, boîte, pot. L'appli convertit aussi kg, l, cl et dl.
+- `rayon` : Fruits et légumes, Viandes et poissons, Crémerie et œufs, Épicerie salée, Épicerie sucrée, Épices et condiments, Boulangerie, Surgelés, Boissons, Autre.

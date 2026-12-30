@@ -17,7 +17,7 @@
 <p id="note" role="status" hidden></p>
 <main>
 <section id="courses"><div class="pane side"><div class="top"><h2>Au menu</h2><button id="fsais" data-a="filtre" aria-pressed="false" hidden><span class="box"></span><span id="fsaist"></span></button></div><p id="legende" class="soft" hidden>Prix : <span><i class="dot vert"></i>moins chère</span> <span><i class="dot orange"></i>moyenne</span> <span><i class="dot rouge"></i>plus chère</span> <span><i class="dot gris"></i>inconnu</span></p><div id="menu"></div></div><div class="pane" id="paper"></div></section>
-<section id="recettes" hidden><div class="pane side"><div class="top"><h2>Recettes</h2><button class="go" id="newr" data-a="newR">Nouvelle</button></div><input id="qr" type="search" placeholder="Chercher une recette" aria-label="Chercher une recette"><div id="rlist" style="margin-top:12px"></div></div><div class="pane" id="detail"></div></section>
+<section id="recettes" hidden><div class="pane side"><div class="top"><h2>Recettes</h2><div class="duo"><button id="impr" data-a="openImp">Importer</button><button class="go" id="newr" data-a="newR">Nouvelle</button></div></div><input id="qr" type="search" placeholder="Chercher une recette" aria-label="Chercher une recette"><div id="rlist" style="margin-top:12px"></div></div><div class="pane" id="detail"></div></section>
 <section id="ingredients" hidden><div class="pane"><div class="wrap"><div class="top"><h2>Ingrédients</h2><button class="go" id="newi" data-a="newI">Nouvel ingrédient</button></div><input id="qi" type="search" placeholder="Chercher un ingrédient" aria-label="Chercher un ingrédient"><div id="ilist" style="margin-top:22px"></div></div></div></section>
 <section id="sauvegarde" hidden><div class="pane"><div class="wrap"><h2>Sauvegarde</h2>
 <div class="block" id="install"><h3>Installer l’appli sur l’iPad</h3><p>Faites-le avant d’écrire vos recettes : l’appli installée ne reprend pas celles saisies dans Safari.</p><ol><li>Dans Safari, touchez le bouton Partager.</li><li>Choisissez « Sur l’écran d’accueil », puis Ajouter.</li><li>Ouvrez l’appli depuis sa nouvelle icône.</li></ol></div>
@@ -34,6 +34,11 @@
 <label><span id="tprix"></span><input id="iprix" inputmode="decimal" autocomplete="off" placeholder="Exemple : 2,50"></label>
 <label id="lpoids"><span id="tpoids"></span><input id="ipoids" inputmode="decimal" autocomplete="off"></label><p class="soft" id="iest" role="status"></p>
 <div class="acts"><button type="button" class="txt" id="idel" data-a="delI" style="margin-right:auto">Supprimer</button><button type="button" data-a="closeI">Annuler</button><button class="go" id="isave">Enregistrer</button></div></form></dialog>
+<dialog id="dimp" aria-labelledby="impt"><h2 id="impt">Importer des recettes</h2>
+<div id="imp1"><p style="margin:10px 0 14px">Choisissez un fichier JSON contenant une ou plusieurs recettes. Rien n’est ajouté avant votre accord.</p><button class="go" id="impf" data-a="impFichier">Choisir un fichier</button><input type="file" id="impfile" accept=".json,.txt,application/json,text/plain" hidden>
+<label class="block">Ou collez son contenu<textarea id="imptxt" autocomplete="off" spellcheck="false"></textarea></label>
+<div class="acts" style="margin-top:16px;justify-content:flex-end"><button data-a="closeImp">Annuler</button><button id="implire" data-a="impLire">Lire le texte collé</button></div></div>
+<div id="imp2" hidden><div id="implist"></div><div class="acts" style="justify-content:flex-end"><button data-a="impRetour" style="margin-right:auto">Retour</button><button data-a="closeImp">Annuler</button><button class="go" id="impok" data-a="impOk"></button></div></div></dialog>
 <dialog id="dask"><h2 id="askt"></h2><p id="askp" style="margin:12px 0 20px"></p><div class="acts" style="justify-content:flex-end"><button data-a="askNo">Annuler</button><button class="go" data-a="askYes" id="askok"></button></div></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="app.js"></script>

@@ -89,7 +89,7 @@ async function write(path,data){
  return keep(d);
 }
 const mint=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
-let tt;function toast(m){$('toast').textContent=m;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,3500)}
+let tt;function toast(m){(document.querySelector('dialog[open]')||document.body).append($('toast'));$('toast').textContent=m;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,3500)}
 function ask(t,p,ok,fn){asked=fn;$('askt').textContent=t;$('askp').textContent=p;$('askok').textContent=ok;$('dask').showModal()}
 
 // affichage
@@ -183,7 +183,7 @@ async function restore(file){
 }
 function draw(){
  for(const v of['courses','recettes','ingredients','sauvegarde']){$(v).hidden=v!==view;$('n-'+v).toggleAttribute('aria-current',v===view);if(v===view)$('n-'+v).setAttribute('aria-current','page')}
- for(const b of['newr','newi'])$(b).disabled=!ready;
+ for(const b of['newr','newi','impr'])$(b).disabled=!ready;
  drawCourses();drawR();drawI();drawS();if(draft){if(!$('edl'))drawEdit();else{drawLines();drawSug()}}
 }
 function go(v){view=v;draw();try{history.replaceState(null,'','#'+v)}catch{}}
@@ -229,7 +229,90 @@ Ma liste :
 ${l.map(e=>'- '+e.g.nom+(e.q==null?'':' : '+qty(e.q,e.g.unite,true)+(e.g.unite==='pièce'?(buyN(e.q,e.g.unite)>1?' pièces':' pièce'):''))).join('\n')}`:'';
 }
 
+// import de recettes en JSON (format dans README.md) : lecture, vérification, puis ajout en une seule écriture
+let imp=null;
+const ALIAS={gramme:'g',gr:'g',millilitre:'ml',unite:'pièce','cuillere soupe':'c. à soupe',cas:'c. à soupe',cs:'c. à soupe','c s':'c. à soupe','cuillere cafe':'c. à café',cac:'c. à café',cc:'c. à café','c c':'c. à café'};
+const MULT={kg:['g',1000],kilo:['g',1000],mg:['g',.001],cl:['ml',10],dl:['ml',100]};
+for(const u of UNITS)ALIAS[norm(u)]=u;
+// renvoie [quantité, unité de l'appli] ; unité null si elle n'est pas reconnue
+function lireUnite(q,u){
+ u=String(u??'').trim();if(/^(l|litres?)$/i.test(u))return[q==null?null:q*1000,'ml'];
+ const k=norm(u),m=Object.hasOwn(MULT,k)?MULT[k]:null;if(m)return[q==null?null:q*m[1],m[0]];
+ return[q,!u?'pièce':Object.hasOwn(ALIAS,k)?ALIAS[k]:null];
+}
+// quantité dans l'unité de l'ingrédient g ; NaN si on ne sait pas convertir
+function convertir(q,de,g){
+ const vers=g.unite,ML={ml:1,'c. à soupe':15,'c. à café':5};
+ if(q==null||de===vers)return q;
+ if(ML[de]&&ML[vers])return q*ML[de]/ML[vers];
+ if(de==='g'&&grams(g))return q/grams(g);
+ if(de==='ml'&&vers==='g')return q;
+ return NaN;
+}
+function lireJson(t){try{return JSON.parse(t)}catch{const a=t.search(/[[{]/),b=Math.max(t.lastIndexOf('}'),t.lastIndexOf(']'));return JSON.parse(t.slice(Math.max(a,0),b+1))}}
+function lireRecettes(text){
+ const f=lireJson(text);if(f?.donnees)throw'sauvegarde';
+ const src=Array.isArray(f)?f:Array.isArray(f?.recettes)?f.recettes:[f?.recette||f],neufs=new Map,vus=new Set,pos=x=>{const n=typeof x==='number'?x:num(x);return n>0?n:null};
+ const recettes=src.slice(0,200).map(r=>{
+  if(!r||typeof r.nom!=='string'||!r.nom.trim()||!Array.isArray(r.ingredients))throw 0;
+  const nom=r.nom.trim().slice(0,120),k=norm(nom),meme=recs().find(x=>norm(x.nom)===k)?.id||'',repete=vus.has(k);vus.add(k);
+  return{nom,meme,action:meme||repete?'non':'ajouter',pour:inp(Math.round(pos(r.personnes)||0)||null),duree:Math.round(pos(r.duree)||0)||null,
+   texte:(Array.isArray(r.preparation)?r.preparation.join('\n'):String(r.preparation??'')).trim(),
+   l:r.ingredients.slice(0,100).filter(x=>x&&norm(String(x.nom??''))).map(x=>{
+    let n=String(x.nom).trim().slice(0,80);n=n[0].toUpperCase()+n.slice(1);
+    const k=norm(n),q0=pos(x.quantite),[q,u]=lireUnite(q0,x.unite),t=twins(n);
+    if(!t.same&&!neufs.has(k))neufs.set(k,{nom:n,u:u||'pièce',rayon:RAY.includes(x.rayon)?x.rayon:'Autre',proches:t.near.slice(0,6).map(g=>g.id),cible:''});
+    return{k,id:t.same?.id||'',q,u,lu:q0==null?'':fr(q0)+' '+String(x.unite??''),fix:''}})}});
+ if(!recettes.length)throw 0;
+ return{recettes,neufs};
+}
+function ligneImp(x){
+ const n=imp.neufs.get(x.k),id=x.id||n.cible,g=I.get(id)||{nom:n.nom,unite:n.u,rayon:n.rayon};
+ return{id,g,q:x.q==null?null:x.u?convertir(x.q,x.u,g):NaN};
+}
+function ouvrirImport(text){
+ try{imp=lireRecettes(text)}
+ catch(e){return toast(e==='sauvegarde'?'C’est une sauvegarde complète : passez par l’onglet Sauvegarde.':'Aucune recette lisible dans ce contenu.')}
+ drawImp();$('dimp').scrollTop=0;
+}
+function drawImp(){
+ $('imp1').hidden=!!imp;$('imp2').hidden=!imp;if(!imp)return;
+ const s=(v,c,t)=>`<option value="${esc(v)}"${v===c?' selected':''}>${esc(t)}</option>`,n=[...imp.neufs];
+ put($('implist'),(n.length?`<h3>Ingrédients absents de votre liste</h3><ul>${n.map(([k,x],i)=>`<li><label>${esc(x.nom)}<select id="impn-${i}" data-n="${esc(k)}">${s('',x.cible,`Créer, en ${x.u}, rayon ${x.rayon}`)}${x.proches.filter(id=>I.has(id)).map(id=>s(id,x.cible,'Utiliser '+I.get(id).nom)).join('')}</select></label></li>`).join('')}</ul>`:'')
+ +imp.recettes.map((r,i)=>{
+  const l=r.l.map((x,j)=>({x,j,...ligneImp(x)}));
+  return`<section><h3>${esc(r.nom)}</h3>${r.meme?'<p class="note">Vous avez déjà une recette à ce nom.</p>':r.action==='non'?'<p class="note">Ignorée, ou présente deux fois dans le fichier.</p>':''}
+  <div class="deux"><label>Que faire ?<select id="impa-${i}" data-r="${i}">${s('ajouter',r.action,r.meme?'Ajouter une deuxième recette':'Ajouter')}${r.meme?s('remplacer',r.action,'Remplacer l’ancienne'):''}${s('non',r.action,'Ne pas importer')}</select></label>
+  <label>Pour combien de personnes<input id="impp-${i}" data-p="${i}" inputmode="numeric" value="${esc(r.pour)}"></label></div>
+  <p class="soft">${esc(l.map(({x,g,q})=>g.nom+(q==null?'':' '+(Number.isNaN(q)?x.lu:qty(q,g.unite)))).join(', ')||'Aucun ingrédient')}${r.duree?`. ${mins(r.duree)}`:''}</p>
+  ${l.filter(e=>Number.isNaN(e.q)).map(({x,j,g})=>`<label class="note">${esc(g.nom)} : « ${esc(x.lu)} » à convertir en ${esc(g.unite)}<input id="impq-${i}-${j}" data-q="${i}-${j}" inputmode="decimal" value="${esc(x.fix)}" placeholder="Vide = à votre goût"></label>`).join('')}</section>`}).join(''));
+ const c=imp.recettes.filter(r=>r.action!=='non').length;$('impok').disabled=!c;$('impok').textContent=c>1?`Importer ${c} recettes`:'Importer la recette';
+}
+
 const A={
+ openImp:()=>leave(()=>{drawR();imp=null;$('imptxt').value='';drawImp();$('dimp').showModal()}),
+ closeImp:()=>$('dimp').close(),
+ impRetour:()=>{imp=null;drawImp()},
+ impFichier:()=>{$('impfile').value='';$('impfile').click()},
+ impLire:()=>ouvrirImport($('imptxt').value),
+ impOk:()=>{
+  let d;try{d=read()}catch{return toast('Vos données ne sont pas accessibles.')}
+  const crees=new Map,ids=[];
+  for(const[i,r]of imp.recettes.entries()){
+   if(r.action==='non')continue;
+   const p=num(r.pour);if(!(p>=1)||p%1){toast('Indiquez le nombre de personnes : '+r.nom);return $('impp-'+i).focus()}
+   const ing=[];
+   for(const[j,x]of r.l.entries()){
+    let{id,g,q}=ligneImp(x);
+    if(Number.isNaN(q)){q=num(x.fix);if(Number.isNaN(q)){toast('Quantité à corriger : '+g.nom);return $(`impq-${i}-${j}`).focus()}}
+    if(!id){id=crees.get(x.k);if(!id){id=mint();crees.set(x.k,id);d.ingredients[id]={nom:g.nom,rayon:g.rayon,unite:g.unite}}}
+    q=q==null?null:q/p;const deja=ing.find(l=>l.id===id);if(deja){if(q!=null)deja.q=(deja.q||0)+q}else ing.push({id,q});
+   }
+   const id=r.action==='remplacer'?r.meme:mint();d.recettes[id]={nom:r.nom,duree:r.duree,pour:p,texte:r.texte,ing};ids.push(id);
+  }
+  if(!keep(d))return;
+  $('dimp').close();cur=ids.length===1?ids[0]:null;$('qr').value='';draw();$('detail').scrollTop=0;toast(ids.length>1?`${ids.length} recettes importées.`:'Recette importée.');
+ },
  carrefour:async()=>{const t=demandeCarrefour();if(!t)return toast('Tout est déjà dans le panier.');try{await navigator.clipboard.writeText(t);toast('Demande copiée, à coller dans l’assistant de l’appli Carrefour.')}catch{toast('La copie a été refusée par le navigateur.')}},
  go:d=>go(d.v),
  pick:d=>S.has(d.id)?write('courses/'+d.id,null):write('courses/'+d.id,{n:pers[d.id]||defN()}),
@@ -278,6 +361,10 @@ addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disab
 addEventListener('input',e=>{const t=e.target,v=t.value;
  if(t.id==='qr')drawR();else if(t.id==='qi')drawI();else if(t.id==='rq')drawSug();
  else if(t.id==='rname')draft.nom=v;else if(t.id==='rduree')draft.duree=v;else if(t.id==='rpour')draft.pour=v;else if(t.id==='rtext')draft.texte=v;
+ else if(imp&&t.dataset.n!=null){imp.neufs.get(t.dataset.n).cible=v;drawImp()}
+ else if(imp&&t.dataset.r!=null){imp.recettes[+t.dataset.r].action=v;drawImp()}
+ else if(imp&&t.dataset.p!=null)imp.recettes[+t.dataset.p].pour=v;
+ else if(imp&&t.dataset.q!=null){const[i,j]=t.dataset.q.split('-');imp.recettes[i].l[j].fix=v}
  else if(t.dataset.i&&draft){draft.ing[+t.dataset.i].s=v;$('edl')._h=null}
  else if(dlg&&t.id==='iname'){dlg.nom=v;warn();months()}else if(dlg&&t.id==='iray'){dlg.rayon=v;months()}else if(dlg&&t.id==='iunit'){dlg.unite=v;dlg.poids=$('ipoids').value='';dlg.prixU=$('iprixu').value='';price()}else if(dlg&&t.id==='iprix'){dlg.prix=v;price()}else if(dlg&&t.id==='iprixu'){dlg.prixU=v;price()}else if(dlg&&t.id==='ipoids'){dlg.poids=v;price()}});
 $('fing').addEventListener('submit',async e=>{e.preventDefault();if($('isave').disabled)return;const{id,fromR,rayon,unite,mois}=dlg,prix=num(dlg.prix),poids=unite==='g'?null:num(dlg.poids),prixU=bulk(unite)?null:num(dlg.prixU);for(const[k,v]of[['iprixu',prixU],['iprix',prix],['ipoids',poids]])if(Number.isNaN(v))return $(k).focus();const nom=dlg.nom.trim(),k=id||mint('ingredients');$('isave').disabled=true;
@@ -291,6 +378,8 @@ function clean(c,id,d){
  if(c==='recettes')return{id,nom:String(d.nom||''),duree:+d.duree>0?Math.round(+d.duree):null,pour:+d.pour||1,texte:String(d.texte||''),ing:(Array.isArray(d.ing)?d.ing:[]).map(x=>({id:String(x.id),q:x.q==null?null:+x.q||null}))};
  return c==='courses'?{n:Math.max(1,+d.n||1)}:{q:+d.q||0};
 }
+$('impfile').addEventListener('change',async e=>{const f=e.target.files[0];if(f)ouvrirImport(await f.text())});
+$('dimp').addEventListener('close',()=>imp=null);
 $('file').addEventListener('change',e=>{const f=e.target.files[0];if(f)restore(f)});
 
 // iPadOS peut fermer l'appli en arrière-plan : on garde la saisie en cours
