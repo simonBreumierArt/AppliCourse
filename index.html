@@ -39,6 +39,9 @@
 <label class="block">Ou collez son contenu<textarea id="imptxt" autocomplete="off" spellcheck="false"></textarea></label>
 <div class="acts" style="margin-top:16px;justify-content:flex-end"><button data-a="closeImp">Annuler</button><button id="implire" data-a="impLire">Lire le texte collé</button></div></div>
 <div id="imp2" hidden><div id="implist"></div><div class="acts" style="justify-content:flex-end"><button data-a="impRetour" style="margin-right:auto">Retour</button><button data-a="closeImp">Annuler</button><button class="go" id="impok" data-a="impOk"></button></div></div></dialog>
+<dialog id="dlec" aria-labelledby="lecn"><header class="lect"><div><h2 id="lecn"></h2><p id="leci" role="status"></p></div><button id="lecx" data-a="lecFin">Fermer</button></header>
+<div class="barre"><div id="lecb"></div></div><div id="lecc"><p id="lect" aria-live="polite"></p><ul id="lecl"></ul></div>
+<footer><button id="lecp" data-a="lecPrec">Précédente</button><button class="go" id="lecs" data-a="lecSuiv"></button></footer></dialog>
 <dialog id="dask"><h2 id="askt"></h2><p id="askp" style="margin:12px 0 20px"></p><div class="acts" style="justify-content:flex-end"><button data-a="askNo">Annuler</button><button class="go" data-a="askYes" id="askok"></button></div></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="app.js"></script>

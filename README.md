@@ -28,7 +28,7 @@ Recettes > Importer accepte un fichier contenant une ou plusieurs recettes :
 ```json
 {"recettes": [
   {"nom": "Quiche lorraine", "personnes": 4, "duree": 60,
-   "preparation": ["Première étape.", "Deuxième étape."],
+   "preparation": ["Faire revenir les lardons à la poêle.", "Saler, puis enfourner 30 minutes."],
    "ingredients": [
      {"nom": "Lardons", "quantite": 200, "unite": "g", "rayon": "Viandes et poissons"},
      {"nom": "Sel", "quantite": null, "unite": "pincée", "rayon": "Épices et condiments"}]}
@@ -36,6 +36,8 @@ Recettes > Importer accepte un fichier contenant une ou plusieurs recettes :
 ```
 
 - Les quantités sont pour `personnes`, pas par personne.
+- `preparation` : une entrée par étape, courte et faisable d'un seul tenant. Elle devient une puce, affichée seule en grand dans la lecture guidée.
+- Dans chaque étape, citer les ingrédients utilisés par leur nom exact, sans quantité chiffrée : l'appli affiche les quantités selon le nombre de personnes. Pour une partie seulement, écrire « la moitié du Beurre », pas « 50 g ».
 - `duree` (minutes, cuisson comprise) et `quantite` valent `null` si elles sont inconnues.
 - `unite` : g, ml, pièce, c. à soupe, c. à café, gousse, tranche, botte, brin, pincée, sachet, boîte, pot. L'appli convertit aussi kg, l, cl et dl.
 - `rayon` : Fruits et légumes, Viandes et poissons, Crémerie et œufs, Épicerie salée, Épicerie sucrée, Épices et condiments, Boulangerie, Surgelés, Boissons, Autre.
