@@ -24,7 +24,7 @@
 <section id="ingredients" hidden><div class="pane"><div class="wrap"><div class="top"><h2>Ingrédients</h2><button class="go" id="newi" data-a="newI">Nouvel ingrédient</button></div><input id="qi" type="search" placeholder="Un ou plusieurs ingrédients : poulet, riz" aria-label="Chercher un ou plusieurs ingrédients"><div id="ilist" style="margin-top:22px"></div></div></div></section>
 <section id="sauvegarde" hidden><div class="pane"><div class="wrap"><h2>Sauvegarde</h2>
 <div class="block" id="install"><h3>Installer l’appli sur l’iPad</h3><p>Faites-le avant d’écrire vos recettes : l’appli installée ne reprend pas celles saisies dans Safari.</p><ol><li>Dans Safari, touchez le bouton Partager.</li><li>Choisissez « Sur l’écran d’accueil », puis Ajouter.</li><li>Ouvrez l’appli depuis sa nouvelle icône.</li></ol></div>
-<div class="block"><h3>Sauvegarder</h3><p>Vos recettes sont gardées uniquement sur cet appareil. Enregistrez de temps en temps une copie dans Fichiers ou iCloud Drive.</p><p id="last" class="soft"></p><div class="acts" style="margin-top:14px"><button class="go" id="export" data-a="exporter">Sauvegarder mes données</button></div></div>
+<div class="block"><h3>Sauvegarder</h3><p>Vos recettes sont gardées uniquement sur cet appareil. La sauvegarde contient aussi les photos. Enregistrez de temps en temps une copie dans Fichiers ou iCloud Drive.</p><p id="last" class="soft"></p><div class="acts" style="margin-top:14px"><button class="go" id="export" data-a="exporter">Sauvegarder mes données</button></div></div>
 <div class="block"><h3>Restaurer</h3><p>Choisissez un fichier de sauvegarde. Il remplace tout ce qui est actuellement dans l’appli.</p><div class="acts" style="margin-top:14px"><button id="import" data-a="importer">Choisir un fichier</button></div><input type="file" id="file" accept=".json,application/json" hidden></div>
 </div></div></section>
 </main>
@@ -46,6 +46,7 @@
 <div class="barre"><div id="lecb"></div></div><div id="lecc"><p id="lect" aria-live="polite"></p><div class="sug" id="lecm"></div><ul id="lecl"></ul></div>
 <footer id="lecf"><button id="lecp" data-a="lecPrec">Précédente</button><button class="go" id="lecs" data-a="lecSuiv"></button></footer></dialog>
 <dialog id="dask"><h2 id="askt"></h2><p id="askp" style="margin:12px 0 20px"></p><div class="acts" style="justify-content:flex-end"><button data-a="askNo">Annuler</button><button class="go" data-a="askYes" id="askok"></button></div></dialog>
+<input type="file" id="phfile" accept="image/*" hidden>
 <div id="mins" role="region" aria-label="Minuteurs" hidden></div>
 <div id="toast" role="status" hidden></div>
 <script src="app.js"></script>

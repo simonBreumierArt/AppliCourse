@@ -96,6 +96,43 @@ const mint=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Mat
 let tt;function toast(m){(document.querySelector('dialog[open]')||document.body).append($('toast'));$('toast').textContent=m;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,3500)}
 function ask(t,p,ok,fn){asked=fn;$('askt').textContent=t;$('askp').textContent=p;$('askok').textContent=ok;$('dask').showModal()}
 
+// photos de couverture : dans IndexedDB, car localStorage est limité à environ 5 Mo.
+// Deux tailles par recette : la vignette, chargée au démarrage pour les listes, et la grande, lue à la demande.
+const IMG=/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/,MAGS=['grandes','minis'],minis=new Map;
+let base=null,grande={id:null,url:''},photoDe=null;
+const fini=r=>new Promise((ok,ko)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
+function ouvrirBase(){
+ return base??=new Promise((ok,ko)=>{const r=indexedDB.open('appli-courses',1);r.onupgradeneeded=()=>MAGS.forEach(m=>r.result.createObjectStore(m));
+  r.onsuccess=()=>{r.result.onclose=()=>base=null;r.result.onversionchange=()=>{r.result.close();base=null};ok(r.result)};r.onerror=()=>{base=null;ko(r.error)}});
+}
+async function lirePhotos(m,id){const s=(await ouvrirBase()).transaction(m).objectStore(m);if(id!=null)return fini(s.get(id));const[k,v]=await Promise.all([fini(s.getAllKeys()),fini(s.getAll())]);return new Map(k.map((x,i)=>[x,v[i]]))}
+// toutes les modifications d'un appel passent ensemble, ou pas du tout
+async function ecrirePhotos(fn){const t=(await ouvrirBase()).transaction(MAGS,'readwrite');return new Promise((ok,ko)=>{t.oncomplete=()=>ok();t.onabort=t.onerror=()=>ko(t.error);fn(t.objectStore(MAGS[0]),t.objectStore(MAGS[1]))})}
+function lien(d){const[a,b]=d.split(','),s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return URL.createObjectURL(new Blob([u],{type:a.slice(5,a.indexOf(';'))}))}
+function oublier(id){if(minis.has(id)){URL.revokeObjectURL(minis.get(id));minis.delete(id)}if(grande.id===id){if(grande.url)URL.revokeObjectURL(grande.url);grande={id:null,url:''}}}
+async function chargerMinis(){
+ try{const l=await lirePhotos('minis');for(const id of[...minis.keys()])oublier(id);for(const[id,d]of l)if(IMG.test(d))minis.set(id,lien(d));draw()}catch{}
+}
+async function chargerGrande(id){
+ if(grande.id===id)return;if(grande.url)URL.revokeObjectURL(grande.url);const g=grande={id,url:''};
+ try{const d=await lirePhotos('grandes',id);if(grande===g&&IMG.test(d||'')){g.url=lien(d);if(!draft&&cur===id)drawR()}}catch{}
+}
+function reduire(img,l,h,couper,q){
+ const W=img.naturalWidth,H=img.naturalHeight,k=couper?Math.max(l/W,h/H):Math.min(1,l/W,h/H),c=document.createElement('canvas');
+ c.width=couper?l:Math.max(1,Math.round(W*k));c.height=couper?h:Math.max(1,Math.round(H*k));
+ const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,(c.width-W*k)/2,(c.height-H*k)/2,W*k,H*k);
+ return c.toDataURL('image/jpeg',q);
+}
+async function poserPhoto(id,file){
+ if(!R.has(id))return;const u=URL.createObjectURL(file),img=new Image;let g,m;
+ try{await new Promise((ok,ko)=>{img.onload=ok;img.onerror=ko;img.src=u});g=reduire(img,1200,1200,false,.78);m=reduire(img,160,160,true,.75);if(!IMG.test(g)||!IMG.test(m))throw 0}
+ catch{return toast('Cette image est illisible.')}finally{URL.revokeObjectURL(u)}
+ try{await ecrirePhotos((a,b)=>{a.put(g,id);b.put(m,id)})}catch(e){return toast(e?.name==='QuotaExceededError'?'La mémoire est pleine : la photo n’a pas été enregistrée.':'La photo n’a pas pu être enregistrée.')}
+ oublier(id);minis.set(id,lien(m));draw();toast('Photo enregistrée.');
+}
+async function retirerPhoto(id){try{await ecrirePhotos((a,b)=>{a.delete(id);b.delete(id)});oublier(id);draw();return true}catch{return false}}
+const vignette=id=>minis.has(id)?`<img class="mini" src="${minis.get(id)}" alt="">`:'';
+
 // affichage
 function put(el,h){if(el._h===h)return;const f=document.activeElement?.id;el._h=h;el.innerHTML=h;if(f&&document.activeElement?.id!==f)$(f)?.focus({preventScroll:true})}
 const stepper=(k,id,n)=>`<div class="step"><button id="${k}m-${esc(id)}" data-a="${k}" data-d="-1" data-id="${esc(id)}" aria-label="Une personne de moins"${n<=1?' disabled':''}>−</button><output>${n} pers.</output><button id="${k}p-${esc(id)}" data-a="${k}" data-d="1" data-id="${esc(id)}" aria-label="Une personne de plus">+</button></div>`;
@@ -206,7 +243,7 @@ const onglet=()=>{const o=store.get('onglet','toutes');return ONGLETS.includes(o
 // une ligne de recette ; cle distingue la même recette affichée dans deux groupes
 function plat(r,cle,past,plus=[],fin=''){
  const ok=S.has(r.id),l=[past.get(r.id)[1],texteSaison(saison(r)),...plus].filter(Boolean);
- return`<div class="row"><button class="pick" id="pk-${esc(cle+r.id)}" data-a="pick" data-id="${esc(r.id)}" aria-pressed="${ok}"><span class="box"></span><span class="dot ${past.get(r.id)[0]}"></span><span class="nm">${esc(r.nom)}${r.duree==null?'':` <span class="soft tps">${mins(r.duree)}</span>`}${l.map(t=>`<span class="sais">${esc(t)}</span>`).join('')}</span></button>${fin}</div>`;
+ return`<div class="row"><button class="pick" id="pk-${esc(cle+r.id)}" data-a="pick" data-id="${esc(r.id)}" aria-pressed="${ok}"><span class="box"></span><span class="dot ${past.get(r.id)[0]}"></span>${vignette(r.id)}<span class="nm">${esc(r.nom)}${r.duree==null?'':` <span class="soft tps">${mins(r.duree)}</span>`}${l.map(t=>`<span class="sais">${esc(t)}</span>`).join('')}</span></button><div class="voir"><button id="vo-${esc(cle+r.id)}" data-a="voirR" data-id="${esc(r.id)}" aria-label="Voir la recette ${esc(r.nom)}">Voir la recette</button>${fin}</div></div>`;
 }
 function groupe(cle,titre,aide,l,force,lignes){
  const o=force||ouverts.has(cle),n=l.filter(r=>S.has(r.id)).length;
@@ -262,14 +299,15 @@ function drawPanier(){
 }
 function drawR(){
  const q=$('qr').value,l=chercher(q);
- put($('rlist'),l.map(({r,via})=>`<button class="item" id="r-${esc(r.id)}" data-a="openR" data-id="${esc(r.id)}" aria-current="${r.id===cur}"><span class="nm">${esc(r.nom)}${via.length?`<span class="sais">${esc(via.join(', '))}</span>`:''}</span></button>`).join('')||(ready?`<p class="soft">${R.size?'Aucune recette ne correspond.':'Aucune recette pour l’instant.'}</p>`:''));
+ put($('rlist'),l.map(({r,via})=>`<button class="item" id="r-${esc(r.id)}" data-a="openR" data-id="${esc(r.id)}" aria-current="${r.id===cur}">${vignette(r.id)}<span class="nm">${esc(r.nom)}${via.length?`<span class="sais">${esc(via.join(', '))}</span>`:''}</span></button>`).join('')||(ready?`<p class="soft">${R.size?'Aucune recette ne correspond.':'Aucune recette pour l’instant.'}</p>`:''));
  $('recettes').classList.toggle('open',!!(draft||cur));
  if(draft)return;
  const r=R.get(cur);
  if(!r){put($('detail'),`<div class="empty"><h2>${R.size?'Choisissez une recette':'Votre première recette'}</h2><p style="margin-top:12px">${R.size?'Son détail s’affichera ici.':'Un nom, des ingrédients choisis dans votre liste, la préparation : c’est prêt.'}</p>${R.size?'':'<button class="go" id="first2" data-a="newR">Écrire une recette</button>'}<button class="back" data-a="backR">Retour</button></div>`);return}
  const n=pers[r.id]||S.get(r.id)?.n||defN(),s=S.has(r.id);
  const px=prixRecette(r),plus=px?.partiel?'plus de ':'',et=etapes(r.texte);
- put($('detail'),`<button class="txt back" data-a="backR">Toutes les recettes</button><div class="top"><h2>${esc(r.nom)}</h2><button id="edr" data-a="editR">Modifier</button></div>
+ if(minis.has(r.id))chargerGrande(r.id);
+ put($('detail'),`${retour?`<button class="txt" id="retour" data-a="retour">← ${retour.v==='courses'?'Retour au menu':'Retour aux ingrédients'}</button>`:'<button class="txt back" data-a="backR">Toutes les recettes</button>'}${minis.has(r.id)?`<img class="couv" src="${grande.id===r.id&&grande.url||minis.get(r.id)}" alt="Photo : ${esc(r.nom)}">`:''}<div class="top"><h2>${esc(r.nom)}</h2><div class="duo"><button id="photo" data-a="photo">${minis.has(r.id)?'Changer la photo':'Ajouter une photo'}</button>${minis.has(r.id)?'<button id="sansph" data-a="photoNon">Retirer la photo</button>':''}<button id="edr" data-a="editR">Modifier</button></div></div>
  <p class="soft" style="margin-bottom:14px">${r.duree==null?'Durée de préparation non indiquée':'Préparation : '+mins(r.duree)}${(t=>t?'<br>'+esc(t):'')(texteSaison(saison(r)))}${themes(r).length?'<br>'+esc(themes(r).join(', ')):''}</p>
  <div class="prix"><span class="dot ${pastilles().get(r.id)[0]}"></span>${px?`<strong>${plus}${eur(px.brut)}</strong> <span class="soft">par personne, ${plus}${eur(px.brut*n)} pour ${n}</span>`:'<span class="soft">Prix inconnu : il manque le prix de plusieurs ingrédients</span>'}</div>
  <div class="top">${stepper('dn',r.id,n)}<button class="go" id="addl" data-a="toList">${s?'Mettre à jour la liste':'Ajouter aux courses'}</button></div>
@@ -321,16 +359,27 @@ function parseBackup(text){
  for(const c of COLS){d[c]={};for(const[id,x]of Object.entries(src[c]||{}))if(/^[\w-]+$/.test(id)&&x&&typeof x==='object'){const{id:_,...v}=clean(c,id,x);d[c][id]=v}}
  return d;
 }
+// photos du fichier ; null pour une ancienne sauvegarde, qui n'en contient pas
+function lireImages(text){
+ const s=JSON.parse(text).images;if(!s||typeof s!=='object')return null;
+ return Object.entries(s).filter(([,x])=>IMG.test(x?.grande||'')&&IMG.test(x?.mini||''));
+}
+async function restaurerPhotos(l,d){
+ try{const ids=l?[]:[...(await lirePhotos('minis')).keys()].filter(id=>!d.recettes[id]);
+  await ecrirePhotos((a,b)=>{if(l){a.clear();b.clear();for(const[id,x]of l)if(d.recettes[id]){a.put(x.grande,id);b.put(x.mini,id)}}else for(const id of ids){a.delete(id);b.delete(id)}});
+  await chargerMinis();return true}catch{return !l?.length}
+}
 async function restore(file){
- let d;try{d=parseBackup(await file.text())}catch{return toast('Ce fichier n’est pas une sauvegarde de l’appli.')}
+ let d,ph;try{const t=await file.text();d=parseBackup(t);ph=lireImages(t)}catch{return toast('Ce fichier n’est pas une sauvegarde de l’appli.')}
  const n=(o,m)=>{const k=Object.keys(o).length;return`${k} ${m}${k>1?'s':''}`};
- ask('Restaurer cette sauvegarde ?',`Le fichier contient ${n(d.recettes,'recette')} et ${n(d.ingredients,'ingrédient')}. Vos données actuelles (${R.size} recette${R.size>1?'s':''}, ${I.size} ingrédient${I.size>1?'s':''}) seront remplacées.`,'Remplacer',()=>{draft=null;cur=null;if(keep(d))toast('Sauvegarde restaurée.')});
+ ask('Restaurer cette sauvegarde ?',`Le fichier contient ${n(d.recettes,'recette')} et ${n(d.ingredients,'ingrédient')}. Vos données actuelles (${R.size} recette${R.size>1?'s':''}, ${I.size} ingrédient${I.size>1?'s':''}) seront remplacées.${ph?` Photos dans le fichier : ${ph.length}.`:minis.size?' Ce fichier ne contient pas de photos : celles des recettes conservées restent en place.':''}`,'Remplacer',async()=>{draft=null;cur=null;retour=null;if(keep(d))toast(await restaurerPhotos(ph,d)?'Sauvegarde restaurée.':'Recettes restaurées, mais pas les photos.')});
 }
 function draw(){
  for(const v of['courses','recettes','ingredients','sauvegarde']){$(v).hidden=v!==view;$('n-'+v).toggleAttribute('aria-current',v===view);if(v===view)$('n-'+v).setAttribute('aria-current','page')}
  for(const b of['newr','newi','impr'])$(b).disabled=!ready;
  if(view==='courses')drawCourses();if(view==='recettes')drawR();if(view==='ingredients')drawI();drawS();if(draft){if(!$('edl'))drawEdit();else{drawLines();drawSug()}}
 }
+let retour=null;
 function go(v){view=v;draw();try{history.replaceState(null,'','#'+v)}catch{}}
 
 // ingrédient
@@ -524,14 +573,17 @@ const A={
   $('dimp').close();cur=ids.length===1?ids[0]:null;$('qr').value='';draw();$('detail').scrollTop=0;toast(ids.length>1?`${ids.length} recettes importées.`:'Recette importée.');
  },
  carrefour:async()=>{const t=demandeCarrefour();if(!t)return toast('Tout est déjà dans le panier.');try{await navigator.clipboard.writeText(t);toast('Demande copiée, à coller dans l’assistant de l’appli Carrefour.')}catch{toast('La copie a été refusée par le navigateur.')}},
- go:d=>go(d.v),
+ go:d=>{retour=null;go(d.v)},
+ retour:()=>{const r=retour;retour=null;go(r.v);r.p.forEach(([e,y])=>e.scrollTop=y)},
+ photo:()=>{photoDe=cur;$('phfile').value='';$('phfile').click()},
+ photoNon:()=>{const id=cur;ask('Retirer la photo ?','La recette reste enregistrée.','Retirer',async()=>{if(!await retirerPhoto(id))toast('La photo n’a pas pu être retirée.')})},
  pick:d=>S.has(d.id)?write('courses/'+d.id,null):write('courses/'+d.id,{n:pers[d.id]||defN()}),
  sn:d=>{const n=Math.max(1,S.get(d.id).n+ +d.d);store.set('personnes',n);write('courses/'+d.id,{n})},
  dn:d=>{pers[d.id]=Math.max(1,(pers[d.id]||S.get(d.id)?.n||defN())+ +d.d);drawR()},
  onglet:d=>{store.set('onglet',d.v);drawCourses()},
  plier:d=>{if(!ouverts.delete(d.id))ouverts.add(d.id);drawCourses()},
  vueListe:()=>{liste=!liste;drawPanier();$('paper').scrollTop=0},
- voirR:d=>leave(()=>{cur=d.id;$('qr').value='';go('recettes');$('detail').scrollTop=0}),
+ voirR:d=>leave(()=>{retour={v:view,p:[...$(view).querySelectorAll('.pane')].map(e=>[e,e.scrollTop])};cur=d.id;$('qr').value='';go('recettes');$('detail').scrollTop=0}),
  semN:d=>{const m=semaine();store.set('semaine',JSON.stringify({n:m.n+ +d.d,ids:m.ids.slice(0,m.n+ +d.d)}));drawCourses()},
  proposer:()=>{const m=semaine();store.set('semaine',JSON.stringify({n:m.n,ids:proposer(m.n,m.ids)}));drawCourses()},
  changer:d=>{const m=semaine(),i=+d.i,r=R.get(m.ids[i]),autres=m.ids.filter((_,j)=>j!==i).map(id=>R.get(id)),vus=memoire('ecartes',[]).slice(-12),x=choisir(fiche(r).type,[...autres,r],vus);if(!x)return toast('Pas d’autre recette à proposer.');store.set('ecartes',JSON.stringify([...vus,r.id]));m.ids[i]=x.id;store.set('semaine',JSON.stringify(m));drawCourses()},
@@ -552,7 +604,7 @@ const A={
  remettre:d=>write('coches/'+d.id,null),
  clear:()=>ask('Vider le panier ?','Les plats choisis seront décochés. Les recettes restent enregistrées.','Vider',()=>{try{const d=read();d.courses={};d.coches={};keep(d)}catch{toast('Enregistrement impossible.')}}),
  copy:async()=>{const t=shopping().map(([r,l])=>r+'\n'+l.filter(e=>!e.ok).map(e=>'- '+e.g.nom+(e.q!=null?' : '+qty(e.q,e.g.unite,true):'')).join('\n')).filter(x=>x.includes('\n- ')).join('\n\n');try{await navigator.clipboard.writeText(t);toast('Liste copiée, à coller dans Notes ou un message.')}catch{toast('La copie a été refusée par le navigateur.')}},
- openR:d=>leave(()=>{draft=null;cur=d.id;drawR();$('detail').scrollTop=0}),
+ openR:d=>leave(()=>{draft=null;retour=null;cur=d.id;drawR();$('detail').scrollTop=0}),
  backR:()=>{cur=null;drawR()},
  newR:()=>leave(()=>{if(!ready)return toast('Chargement en cours…');cur=null;view='recettes';draft={id:null,nom:'',duree:'',pour:'1',texte:'',themes:null,ing:[]};draft.was=JSON.stringify(draft);$('detail')._h=null;$('detail').innerHTML='';draw();$('detail').scrollTop=0;$('rname').focus()}),
  editR:()=>{const r=R.get(cur),p=r.pour||1;draft={id:r.id,nom:r.nom,duree:inp(r.duree),pour:String(p),texte:r.texte||'',themes:r.themes,ing:r.ing.map(x=>({id:x.id,s:x.q==null?'':inp(x.q*p)}))};draft.was=JSON.stringify(draft);drawEdit();$('detail').scrollTop=0},
@@ -564,7 +616,7 @@ const A={
   const ing=[];for(const x of draft.ing){const q=num(x.s);if(Number.isNaN(q)){toast('Quantité à corriger : '+(I.get(x.id)?.nom||''));return $('q-'+x.id).focus()}ing.push({id:x.id,q:q==null?null:q/p})}
   const id=draft.id||mint('recettes');$('saver').disabled=true;
   if(await write('recettes/'+id,{nom,duree,pour:p,texte:draft.texte.trim(),themes:draft.themes||null,ing})){draft=null;cur=id;draw();$('detail').scrollTop=0;toast('Recette enregistrée.')}else if($('saver'))$('saver').disabled=false},
- delR:()=>{const id=draft.id;ask('Supprimer cette recette ?','Elle disparaîtra définitivement, y compris de la liste de courses.','Supprimer',async()=>{if(await write('recettes/'+id,null)){if(S.has(id))write('courses/'+id,null);draft=null;cur=null;draw()}})},
+ delR:()=>{const id=draft.id;ask('Supprimer cette recette ?','Elle disparaîtra définitivement, y compris de la liste de courses.','Supprimer',async()=>{if(await write('recettes/'+id,null)){if(S.has(id))write('courses/'+id,null);if(minis.has(id))retirerPhoto(id);draft=null;cur=null;retour=null;draw()}})},
  rmL:d=>{draft.ing.splice(+d.i,1);drawLines();drawSug()},
  addL:d=>addLine(d.id),
  newFrom:()=>{const q=$('rq').value.trim();openI({id:null,nom:q[0].toUpperCase()+q.slice(1),rayon:RAY[0],unite:'g',fromR:true})},
@@ -576,7 +628,8 @@ const A={
  base:async(d,b)=>{b.disabled=true;toast('Ajout en cours…');for(const[rayon,unite,l]of BASE)for(const nom of l.split(','))if(!twins(nom).same&&!await write('ingredients/'+mint('ingredients'),{nom,rayon,unite}))return drawI();toast('Ingrédients ajoutés.')},
  exporter:async()=>{
   const now=new Date,p=n=>String(n).padStart(2,'0'),name=`recettes-${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())}.json`;
-  const f=new File([JSON.stringify({app:'recettes-et-courses',version:1,date:now.toISOString(),donnees:read()},null,1)],name,{type:'application/json'});
+  const images={};try{const[g,m]=await Promise.all(MAGS.map(x=>lirePhotos(x)));for(const[id,d]of g)if(R.has(id)&&m.has(id))images[id]={grande:d,mini:m.get(id)}}catch{if(minis.size)return toast('Les photos n’ont pas pu être lues. Sauvegarde annulée, réessayez.')}
+  const f=new File([JSON.stringify({app:'recettes-et-courses',version:1,date:now.toISOString(),donnees:read(),images},null,1)],name,{type:'application/json'});
   if(navigator.maxTouchPoints>0&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]})}catch(e){if(e.name!=='AbortError')toast('Le partage a échoué. Réessayez.');return}}
   else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
   store.set('derniere',+now);drawS()},
@@ -609,6 +662,7 @@ $('impfile').addEventListener('change',async e=>{const f=e.target.files[0];if(f)
 $('dlec').addEventListener('close',finLec);
 $('dlec').addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&$('lecs').textContent!=='Terminer')A.lecSuiv();else if(e.key==='ArrowLeft'&&lec.i>0)A.lecPrec()});
 $('dimp').addEventListener('close',()=>imp=null);
+$('phfile').addEventListener('change',e=>{const f=e.target.files[0];if(f&&photoDe)poserPhoto(photoDe,f)});
 $('file').addEventListener('change',e=>{const f=e.target.files[0];if(f)restore(f)});
 
 // iPadOS peut fermer l'appli en arrière-plan : on garde la saisie en cours
@@ -620,7 +674,7 @@ let h={};try{h=JSON.parse(store.get('brouillon','{}'))||{}}catch{}
 view=$('n-'+h.view)?h.view:'courses';draft=h.draft||null;cur=h.cur||null;
 try{load(read());ready=true}
 catch{$('note').textContent='Les données enregistrées sur cet appareil sont illisibles. Rien n’a été effacé.';$('note').hidden=false}
-liste=h.liste===true;draw();drawMin();addEventListener('pointerdown',()=>{if(minuteurs.length)son()});if(h.dlg&&ready)openI(h.dlg);else if(h.lec&&ready){lec=h.lec;drawLec()}
+liste=h.liste===true;draw();drawMin();if(ready)chargerMinis();addEventListener('pointerdown',()=>{if(minuteurs.length)son()});if(h.dlg&&ready)openI(h.dlg);else if(h.lec&&ready){lec=h.lec;drawLec()}
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }

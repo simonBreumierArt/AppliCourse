@@ -1,7 +1,8 @@
 # Recettes et courses
 
 Appli web installable (PWA) pour iPad : recettes, ingrédients, liste de courses et prix estimé du panier.
-Aucune dépendance ni compilation. Les données restent sur l'appareil (`localStorage`), sans synchronisation.
+Aucune dépendance ni compilation. Les données restent sur l'appareil, sans synchronisation : recettes dans `localStorage`, photos dans IndexedDB.
+La sauvegarde contient les deux.
 
 - `index.html`, `style.css`, `app.js` : l'appli
 - `sw.js` : fonctionnement hors ligne
