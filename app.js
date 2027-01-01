@@ -123,16 +123,26 @@ function reduire(img,l,h,couper,q){
  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,(c.width-W*k)/2,(c.height-H*k)/2,W*k,H*k);
  return c.toDataURL('image/jpeg',q);
 }
+const ouvrirImage=u=>new Promise((ok,ko)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=ko;i.src=u});
 // enregistre une image pour une recette ; renvoie le message d'erreur, ou '' si tout va bien
 async function garderPhoto(id,u){
- const img=new Image;let g,m;
- try{await new Promise((ok,ko)=>{img.onload=ok;img.onerror=ko;img.src=u});g=reduire(img,1200,1200,false,.78);m=reduire(img,160,160,true,.75);if(!IMG.test(g)||!IMG.test(m))throw 0}
+ let g,m;
+ try{const img=await ouvrirImage(u);g=reduire(img,1200,1200,false,.78);m=reduire(img,160,160,true,.75);if(!IMG.test(g)||!IMG.test(m))throw 0}
  catch{return'Cette image est illisible.'}
  try{await ecrirePhotos((a,b)=>{a.put(g,id);b.put(m,id)})}catch(e){return e?.name==='QuotaExceededError'?'La mémoire est pleine : la photo n’a pas été enregistrée.':'La photo n’a pas pu être enregistrée.'}
  oublier(id);minis.set(id,lien(m));return'';
 }
 async function poserPhoto(id,file){
  if(!R.has(id))return;const u=URL.createObjectURL(file),e=await garderPhoto(id,u);URL.revokeObjectURL(u);if(!e)draw();toast(e||'Photo enregistrée.');
+}
+// dans le formulaire, la photo attend l'enregistrement : draft.photo absent = inchangée, '' = à retirer
+async function photoBrouillon(file){
+ const d=draft,u=URL.createObjectURL(file);
+ try{const g=reduire(await ouvrirImage(u),1200,1200,false,.78);if(!IMG.test(g))throw 0;if(draft===d){d.photo=g;drawPh()}}catch{toast('Cette image est illisible.')}finally{URL.revokeObjectURL(u)}
+}
+function drawPh(){
+ const el=$('rph');if(!el)return;const src=draft.photo??(draft.id&&minis.has(draft.id)?grande.id===draft.id&&grande.url||minis.get(draft.id):'');
+ put(el,`${src?`<img class="couv" src="${src}" alt="Photo de la recette">`:''}<div class="duo"><button id="photo" data-a="photo">${src?'Changer la photo':'Ajouter une photo'}</button>${src?'<button id="sansph" data-a="photoNon">Retirer la photo</button>':''}</div>`);
 }
 async function retirerPhoto(id){try{await ecrirePhotos((a,b)=>{a.delete(id);b.delete(id)});oublier(id);draw();return true}catch{return false}}
 const vignette=id=>minis.has(id)?`<img class="mini" src="${minis.get(id)}" alt="">`:'';
@@ -321,6 +331,7 @@ function drawR(){
 function drawEdit(){
  $('recettes').classList.add('open');
  put($('detail'),`<div class="top"><h2>${draft.id?'Modifier la recette':'Nouvelle recette'}</h2></div>
+ <div id="rph" style="margin-bottom:18px"></div>
  <label>Nom<input id="rname" maxlength="120" value="${esc(draft.nom)}" autocomplete="off"></label>
  <label style="margin-top:16px">Durée de préparation, en minutes (facultatif)<input id="rduree" inputmode="numeric" value="${esc(draft.duree)}" placeholder="Exemple : 30" autocomplete="off" style="max-width:180px;display:block"></label>
  <div class="block"><h3>Ingrédients</h3><div class="pour"><label for="rpour">Quantités écrites pour</label><input id="rpour" inputmode="numeric" value="${esc(draft.pour)}"><span id="pourt">personne(s)</span></div>
@@ -330,7 +341,7 @@ function drawEdit(){
  <label class="block">Préparation, avec un tiret au début de chaque étape<textarea id="rtext" placeholder="- Première étape
 - Deuxième étape">${esc(draft.texte)}</textarea></label>
  <div class="acts"><button class="go" id="saver" data-a="saveR">Enregistrer</button><button id="cancelr" data-a="cancelR">Annuler</button>${draft.id?'<button class="txt" id="delr" data-a="delR" style="margin-left:auto">Supprimer</button>':''}</div>`);
- drawLines();drawSug();drawTh();
+ drawLines();drawSug();drawTh();drawPh();
 }
 const themesDraft=()=>draft.themes||fiche({nom:draft.nom,ing:draft.ing}).auto;
 function drawTh(){
@@ -588,8 +599,8 @@ const A={
  carrefour:async()=>{const t=demandeCarrefour();if(!t)return toast('Tout est déjà dans le panier.');try{await navigator.clipboard.writeText(t);toast('Demande copiée, à coller dans l’assistant de l’appli Carrefour.')}catch{toast('La copie a été refusée par le navigateur.')}},
  go:d=>{retour=null;go(d.v)},
  retour:()=>{const r=retour;retour=null;go(r.v);r.p.forEach(([e,y])=>e.scrollTop=y)},
- photo:()=>{photoDe=cur;$('phfile').value='';$('phfile').click()},
- photoNon:()=>{const id=cur;ask('Retirer la photo ?','La recette reste enregistrée.','Retirer',async()=>{if(!await retirerPhoto(id))toast('La photo n’a pas pu être retirée.')})},
+ photo:()=>{photoDe=draft?null:cur;$('phfile').value='';$('phfile').click()},
+ photoNon:()=>{if(draft){draft.photo='';return drawPh()}const id=cur;ask('Retirer la photo ?','La recette reste enregistrée.','Retirer',async()=>{if(!await retirerPhoto(id))toast('La photo n’a pas pu être retirée.')})},
  pick:d=>S.has(d.id)?write('courses/'+d.id,null):write('courses/'+d.id,{n:pers[d.id]||defN()}),
  sn:d=>{const n=Math.max(1,S.get(d.id).n+ +d.d);store.set('personnes',n);write('courses/'+d.id,{n})},
  dn:d=>{pers[d.id]=Math.max(1,(pers[d.id]||S.get(d.id)?.n||defN())+ +d.d);drawR()},
@@ -627,8 +638,8 @@ const A={
   if(Number.isNaN(duree)||duree%1){toast('Écrivez la durée en minutes, par exemple 30.');return $('rduree').focus()}
   if(!(p>=1)||p%1){toast('Le nombre de personnes doit être un entier.');return $('rpour').focus()}
   const ing=[];for(const x of draft.ing){const q=num(x.s);if(Number.isNaN(q)){toast('Quantité à corriger : '+(I.get(x.id)?.nom||''));return $('q-'+x.id).focus()}ing.push({id:x.id,q:q==null?null:q/p})}
-  const id=draft.id||mint('recettes');$('saver').disabled=true;
-  if(await write('recettes/'+id,{nom,duree,pour:p,texte:draft.texte.trim(),themes:draft.themes||null,ing})){draft=null;cur=id;draw();$('detail').scrollTop=0;toast('Recette enregistrée.')}else if($('saver'))$('saver').disabled=false},
+  const id=draft.id||mint('recettes'),ph=draft.photo;$('saver').disabled=true;
+  if(await write('recettes/'+id,{nom,duree,pour:p,texte:draft.texte.trim(),themes:draft.themes||null,ing})){draft=null;cur=id;draw();$('detail').scrollTop=0;const e=ph?await garderPhoto(id,ph):ph===''&&minis.has(id)&&!await retirerPhoto(id)?'La photo n’a pas pu être retirée.':'';if(ph&&!e)draw();toast('Recette enregistrée.'+(e?' '+e:''))}else if($('saver'))$('saver').disabled=false},
  delR:()=>{const id=draft.id;ask('Supprimer cette recette ?','Elle disparaîtra définitivement, y compris de la liste de courses.','Supprimer',async()=>{if(await write('recettes/'+id,null)){if(S.has(id))write('courses/'+id,null);if(minis.has(id))retirerPhoto(id);draft=null;cur=null;retour=null;draw()}})},
  rmL:d=>{draft.ing.splice(+d.i,1);drawLines();drawSug()},
  addL:d=>addLine(d.id),
@@ -675,7 +686,7 @@ $('impfile').addEventListener('change',async e=>{const f=e.target.files[0];if(f)
 $('dlec').addEventListener('close',finLec);
 $('dlec').addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&$('lecs').textContent!=='Terminer')A.lecSuiv();else if(e.key==='ArrowLeft'&&lec.i>0)A.lecPrec()});
 $('dimp').addEventListener('close',()=>{imp?.recettes.forEach(r=>r.vue&&URL.revokeObjectURL(r.vue));imp=null});
-$('phfile').addEventListener('change',e=>{const f=e.target.files[0];if(f&&photoDe)poserPhoto(photoDe,f)});
+$('phfile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;if(photoDe)poserPhoto(photoDe,f);else if(draft)photoBrouillon(f)});
 $('file').addEventListener('change',e=>{const f=e.target.files[0];if(f)restore(f)});
 
 // iPadOS peut fermer l'appli en arrière-plan : on garde la saisie en cours

@@ -1,5 +1,5 @@
 // Augmenter VERSION à chaque modification de l'appli : c'est ce qui déclenche la mise à jour sur l'iPad.
-const VERSION = 11;
+const VERSION = 12;
 const PREFIX = 'appli-courses-';
 const CACHE = PREFIX + VERSION;
 const FILES = ['./', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
