@@ -123,12 +123,16 @@ function reduire(img,l,h,couper,q){
  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,(c.width-W*k)/2,(c.height-H*k)/2,W*k,H*k);
  return c.toDataURL('image/jpeg',q);
 }
-async function poserPhoto(id,file){
- if(!R.has(id))return;const u=URL.createObjectURL(file),img=new Image;let g,m;
+// enregistre une image pour une recette ; renvoie le message d'erreur, ou '' si tout va bien
+async function garderPhoto(id,u){
+ const img=new Image;let g,m;
  try{await new Promise((ok,ko)=>{img.onload=ok;img.onerror=ko;img.src=u});g=reduire(img,1200,1200,false,.78);m=reduire(img,160,160,true,.75);if(!IMG.test(g)||!IMG.test(m))throw 0}
- catch{return toast('Cette image est illisible.')}finally{URL.revokeObjectURL(u)}
- try{await ecrirePhotos((a,b)=>{a.put(g,id);b.put(m,id)})}catch(e){return toast(e?.name==='QuotaExceededError'?'La mémoire est pleine : la photo n’a pas été enregistrée.':'La photo n’a pas pu être enregistrée.')}
- oublier(id);minis.set(id,lien(m));draw();toast('Photo enregistrée.');
+ catch{return'Cette image est illisible.'}
+ try{await ecrirePhotos((a,b)=>{a.put(g,id);b.put(m,id)})}catch(e){return e?.name==='QuotaExceededError'?'La mémoire est pleine : la photo n’a pas été enregistrée.':'La photo n’a pas pu être enregistrée.'}
+ oublier(id);minis.set(id,lien(m));return'';
+}
+async function poserPhoto(id,file){
+ if(!R.has(id))return;const u=URL.createObjectURL(file),e=await garderPhoto(id,u);URL.revokeObjectURL(u);if(!e)draw();toast(e||'Photo enregistrée.');
 }
 async function retirerPhoto(id){try{await ecrirePhotos((a,b)=>{a.delete(id);b.delete(id)});oublier(id);draw();return true}catch{return false}}
 const vignette=id=>minis.has(id)?`<img class="mini" src="${minis.get(id)}" alt="">`:'';
@@ -448,11 +452,13 @@ function lireRecettes(text){
  const f=lireJson(text);if(f?.donnees)throw'sauvegarde';
  const src=Array.isArray(f)?f:Array.isArray(f?.recettes)?f.recettes:[f?.recette||f],neufs=new Map,vus=new Set,pos=x=>{const n=typeof x==='number'?x:num(x);return n>0?n:null};
  const recettes=src.slice(0,200).map(r=>{
-  if(!r||typeof r.nom!=='string'||!r.nom.trim()||!Array.isArray(r.ingredients))throw 0;
+  if(!r||typeof r.nom!=='string'||!r.nom.trim()||!Array.isArray(r.ingredients)&&!r.image)throw 0;
+  // sans ingrédients, l'entrée sert seulement à donner une photo à une recette existante
+  const seule=!Array.isArray(r.ingredients),im=typeof r.image==='string'?r.image.replace(/\s+/g,''):'',image=IMG.test(im)?im:'';
   const nom=r.nom.trim().slice(0,120),k=norm(nom),meme=recs().find(x=>norm(x.nom)===k)?.id||'',repete=vus.has(k);vus.add(k);
-  return{nom,meme,action:meme||repete?'non':'ajouter',pour:inp(Math.round(pos(r.personnes)||0)||null),duree:Math.round(pos(r.duree)||0)||null,
+  return{nom,meme,seule,image,vue:image?lien(image):'',imageKo:!!r.image&&!image,action:repete?'non':meme?image&&(seule||!minis.has(meme))?'photo':'non':seule?'non':'ajouter',pour:inp(Math.round(pos(r.personnes)||0)||null),duree:Math.round(pos(r.duree)||0)||null,
    texte:(Array.isArray(r.preparation)?r.preparation.map(x=>String(x??'').replace(/\s+/g,' ').replace(PUCE,'').trim()).filter(Boolean).map(x=>'- '+x).join('\n'):String(r.preparation??'')).trim(),
-   l:r.ingredients.slice(0,100).filter(x=>x&&norm(String(x.nom??''))).map(x=>{
+   l:(seule?[]:r.ingredients).slice(0,100).filter(x=>x&&norm(String(x.nom??''))).map(x=>{
     let n=String(x.nom).trim().slice(0,80);n=n[0].toUpperCase()+n.slice(1);
     const k=norm(n),q0=pos(x.quantite),[q,u]=lireUnite(q0,x.unite),t=twins(n);
     if(!t.same&&!neufs.has(k))neufs.set(k,{nom:n,u:u||'pièce',rayon:RAY.includes(x.rayon)?x.rayon:'Autre',proches:t.near.slice(0,6).map(g=>g.id),cible:''});
@@ -471,16 +477,16 @@ function ouvrirImport(text){
 }
 function drawImp(){
  $('imp1').hidden=!!imp;$('imp2').hidden=!imp;if(!imp)return;
- const s=(v,c,t)=>`<option value="${esc(v)}"${v===c?' selected':''}>${esc(t)}</option>`,n=[...imp.neufs];
+ const s=(v,c,t)=>`<option value="${esc(v)}"${v===c?' selected':''}>${esc(t)}</option>`,utiles=new Set(imp.recettes.filter(r=>r.action==='ajouter'||r.action==='remplacer').flatMap(r=>r.l.map(x=>x.k))),n=[...imp.neufs].filter(([k])=>utiles.has(k));
  put($('implist'),(n.length?`<h3>Ingrédients absents de votre liste</h3><ul>${n.map(([k,x],i)=>`<li><label>${esc(x.nom)}<select id="impn-${i}" data-n="${esc(k)}">${s('',x.cible,`Créer, en ${x.u}, rayon ${x.rayon}`)}${x.proches.filter(id=>I.has(id)).map(id=>s(id,x.cible,'Utiliser '+I.get(id).nom)).join('')}</select></label></li>`).join('')}</ul>`:'')
  +imp.recettes.map((r,i)=>{
   const l=r.l.map((x,j)=>({x,j,...ligneImp(x)}));
-  return`<section><h3>${esc(r.nom)}</h3>${r.meme?'<p class="note">Vous avez déjà une recette à ce nom.</p>':r.action==='non'?'<p class="note">Ignorée, ou présente deux fois dans le fichier.</p>':''}
-  <div class="deux"><label>Que faire ?<select id="impa-${i}" data-r="${i}">${s('ajouter',r.action,r.meme?'Ajouter une deuxième recette':'Ajouter')}${r.meme?s('remplacer',r.action,'Remplacer l’ancienne'):''}${s('non',r.action,'Ne pas importer')}</select></label>
-  <label>Pour combien de personnes<input id="impp-${i}" data-p="${i}" inputmode="numeric" value="${esc(r.pour)}"></label></div>
+  return`<section>${r.vue?`<img class="apercu" src="${r.vue}" alt="">`:''}<h3>${esc(r.nom)}</h3>${r.imageKo?'<p class="note">Son image est illisible : elle ne sera pas ajoutée.</p>':''}${r.seule&&!r.meme?'<p class="note">Photo seule, mais aucune de vos recettes ne porte ce nom.</p>':r.meme?'<p class="note">Vous avez déjà une recette à ce nom.</p>':r.action==='non'?'<p class="note">Ignorée, ou présente deux fois dans le fichier.</p>':''}
+  <div class="deux"><label>Que faire ?<select id="impa-${i}" data-r="${i}">${r.meme&&r.image?s('photo',r.action,minis.has(r.meme)?'Changer seulement la photo':'Ajouter seulement la photo'):''}${r.seule?'':s('ajouter',r.action,r.meme?'Ajouter une deuxième recette':'Ajouter')+(r.meme?s('remplacer',r.action,'Remplacer l’ancienne'):'')}${s('non',r.action,'Ne pas importer')}</select></label>
+  ${r.seule||r.action==='photo'?'</div>':`<label>Pour combien de personnes<input id="impp-${i}" data-p="${i}" inputmode="numeric" value="${esc(r.pour)}"></label></div>
   <p class="soft">${esc(l.map(({x,g,q})=>g.nom+(q==null?'':' '+(Number.isNaN(q)?x.lu:qty(q,g.unite)))).join(', ')||'Aucun ingrédient')}${r.duree?`. ${mins(r.duree)}`:''}</p>
-  ${l.filter(e=>Number.isNaN(e.q)).map(({x,j,g})=>`<label class="note">${esc(g.nom)} : « ${esc(x.lu)} » à convertir en ${esc(g.unite)}<input id="impq-${i}-${j}" data-q="${i}-${j}" inputmode="decimal" value="${esc(x.fix)}" placeholder="Vide = à votre goût"></label>`).join('')}</section>`}).join(''));
- const c=imp.recettes.filter(r=>r.action!=='non').length;$('impok').disabled=!c;$('impok').textContent=c>1?`Importer ${c} recettes`:'Importer la recette';
+  ${l.filter(e=>Number.isNaN(e.q)).map(({x,j,g})=>`<label class="note">${esc(g.nom)} : « ${esc(x.lu)} » à convertir en ${esc(g.unite)}<input id="impq-${i}-${j}" data-q="${i}-${j}" inputmode="decimal" value="${esc(x.fix)}" placeholder="Vide = à votre goût"></label>`).join('')}`}</section>`}).join(''));
+ const c=imp.recettes.filter(r=>r.action!=='non').length;$('impok').disabled=!c;const ph=imp.recettes.filter(r=>r.action==='photo').length;$('impok').textContent=c&&ph===c?c>1?`Ajouter ${c} photos`:'Ajouter la photo':c>1?`Importer ${c} recettes`:'Importer la recette';
 }
 
 // lecture guidée : une étape par puce ; sans aucune puce, une étape par ligne
@@ -554,11 +560,12 @@ const A={
  impRetour:()=>{imp=null;drawImp()},
  impFichier:()=>{$('impfile').value='';$('impfile').click()},
  impLire:()=>ouvrirImport($('imptxt').value),
- impOk:()=>{
+ impOk:async()=>{
   let d;try{d=read()}catch{return toast('Vos données ne sont pas accessibles.')}
-  const crees=new Map,ids=[];
+  const crees=new Map,ids=[],photos=[];
   for(const[i,r]of imp.recettes.entries()){
    if(r.action==='non')continue;
+   if(r.action==='photo'){photos.push([r.meme,r.image]);continue}
    const p=num(r.pour);if(!(p>=1)||p%1){toast('Indiquez le nombre de personnes : '+r.nom);return $('impp-'+i).focus()}
    const ing=[];
    for(const[j,x]of r.l.entries()){
@@ -567,10 +574,16 @@ const A={
     if(!id){id=crees.get(x.k);if(!id){id=mint();crees.set(x.k,id);d.ingredients[id]={nom:g.nom,rayon:g.rayon,unite:g.unite}}}
     q=q==null?null:q/p;const deja=ing.find(l=>l.id===id);if(deja){if(q!=null)deja.q=(deja.q||0)+q}else ing.push({id,q});
    }
-   const id=r.action==='remplacer'?r.meme:mint();d.recettes[id]={nom:r.nom,duree:r.duree,pour:p,texte:r.texte,themes:R.get(id)?.themes||null,ing};ids.push(id);
+   const id=r.action==='remplacer'?r.meme:mint();d.recettes[id]={nom:r.nom,duree:r.duree,pour:p,texte:r.texte,themes:R.get(id)?.themes||null,ing};ids.push(id);if(r.image)photos.push([id,r.image]);
   }
-  if(!keep(d))return;
-  $('dimp').close();cur=ids.length===1?ids[0]:null;$('qr').value='';draw();$('detail').scrollTop=0;toast(ids.length>1?`${ids.length} recettes importées.`:'Recette importée.');
+  if(ids.length&&!keep(d))return;
+  const seul=ids.length+photos.length===1||ids.length===1&&photos.length===1&&photos[0][0]===ids[0];
+  $('dimp').close();cur=seul?ids[0]||photos[0][0]:null;retour=null;$('qr').value='';draw();$('detail').scrollTop=0;
+  let ok=0,err='';if(photos.length)toast('Enregistrement des photos…');
+  for(const[id,im]of photos){const e=R.has(id)?await garderPhoto(id,im):'';if(e)err=e;else ok++}
+  if(photos.length)draw();
+  const dit=[ids.length>1?`${ids.length} recettes importées`:ids.length?'Recette importée':'',ok>1?`${ok} photos ajoutées`:ok?'photo ajoutée':''].filter(Boolean).join(', ');
+  toast((dit?dit[0].toUpperCase()+dit.slice(1)+'.':'')+(err?` ${photos.length-ok} photo${photos.length-ok>1?'s':''} en échec. ${err}`:''));
  },
  carrefour:async()=>{const t=demandeCarrefour();if(!t)return toast('Tout est déjà dans le panier.');try{await navigator.clipboard.writeText(t);toast('Demande copiée, à coller dans l’assistant de l’appli Carrefour.')}catch{toast('La copie a été refusée par le navigateur.')}},
  go:d=>{retour=null;go(d.v)},
@@ -661,7 +674,7 @@ function clean(c,id,d){
 $('impfile').addEventListener('change',async e=>{const f=e.target.files[0];if(f)ouvrirImport(await f.text())});
 $('dlec').addEventListener('close',finLec);
 $('dlec').addEventListener('keydown',e=>{if(e.key==='ArrowRight'&&$('lecs').textContent!=='Terminer')A.lecSuiv();else if(e.key==='ArrowLeft'&&lec.i>0)A.lecPrec()});
-$('dimp').addEventListener('close',()=>imp=null);
+$('dimp').addEventListener('close',()=>{imp?.recettes.forEach(r=>r.vue&&URL.revokeObjectURL(r.vue));imp=null});
 $('phfile').addEventListener('change',e=>{const f=e.target.files[0];if(f&&photoDe)poserPhoto(photoDe,f)});
 $('file').addEventListener('change',e=>{const f=e.target.files[0];if(f)restore(f)});
 

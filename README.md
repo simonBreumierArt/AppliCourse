@@ -37,6 +37,7 @@ Recettes > Importer accepte un fichier contenant une ou plusieurs recettes :
 ```
 
 - Les quantités sont pour `personnes`, pas par personne.
+- `image` (facultatif) : photo du plat, sous la forme `"data:image/jpeg;base64,…"`, de préférence 1200 pixels au plus. Une entrée avec seulement `nom` et `image` ajoute la photo à la recette du même nom.
 - `preparation` : une entrée par étape, courte et faisable d'un seul tenant. Elle devient une puce, affichée seule en grand dans la lecture guidée.
 - Dans chaque étape, citer les ingrédients utilisés par leur nom exact, sans quantité chiffrée : l'appli affiche les quantités selon le nombre de personnes. Pour une partie seulement, écrire « la moitié du Beurre », pas « 50 g ».
 - Écrire les temps en chiffres (« 10 à 12 minutes », « 1 h 30 ») : la lecture guidée en fait un bouton de minuteur, réglé sur le temps le plus court.
